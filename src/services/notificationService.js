@@ -156,6 +156,7 @@ export function subscribeToAppNotifications(profile, onNotify) {
               title: isViewing ? 'Viewing request updated' : 'New reply to your enquiry',
               body: enq.reply,
               targetTab: isViewing ? 'buyer_offers' : 'enquiries',
+              section: isViewing ? 'viewing' : undefined,
             });
           }
         )
@@ -255,6 +256,7 @@ export function subscribeToAppNotifications(profile, onNotify) {
             title: `${isViewing ? 'Viewing request' : 'New enquiry'} on ${e.property_title || 'listing'}`,
             body: `${e.buyer_name || 'A buyer'}: ${e.message}`,
             targetTab: receivedTab,
+            section: isViewing ? 'viewings' : 'enquiries',
           });
         }
         knownInbox.add(e.id);
@@ -336,6 +338,7 @@ export function subscribeToAppNotifications(profile, onNotify) {
             title: isViewing ? 'Viewing request updated' : 'New reply to your enquiry',
             body: e.reply,
             targetTab: isViewing ? 'buyer_offers' : 'enquiries',
+              section: isViewing ? 'viewing' : undefined,
           });
         }
         knownEnquiries.set(e.id, e.reply || '');
