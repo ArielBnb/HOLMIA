@@ -28,6 +28,7 @@ import AgentStatsScreen from '../screens/AgentStatsScreen';
 import SellerPropertyFormScreen from '../screens/SellerPropertyFormScreen';
 import OffersReceivedScreen from '../screens/OffersReceivedScreen';
 import BuyerEnquiriesScreen from '../screens/BuyerEnquiriesScreen';
+import BuyerMessagesScreen from '../screens/BuyerMessagesScreen';
 import BuyerNavigator from './BuyerNavigator';
 import AssistantChat from '../components/AssistantChat';
 import { authStyles as s } from '../styles/authTheme';
@@ -320,8 +321,14 @@ function MainHome({ profile }) {
 
                 {activeTab === 'enquiries' && userRole === 'buyer' && <BuyerEnquiriesScreen />}
 
-                {/* Messages Screen */}
-                {activeTab === 'messages' && (
+                {/* Messages Screen (Buyers use real RLS property_messages inbox) */}
+                {activeTab === 'messages' && userRole === 'buyer' && (
+                  <BuyerMessagesScreen
+                    currentSession={profile}
+                    onBack={() => setActiveTab('profile')}
+                  />
+                )}
+                {activeTab === 'messages' && userRole !== 'buyer' && (
                   <MessagesScreen
                     currentSession={profile}
                     initialConversationId={chatConvId}
