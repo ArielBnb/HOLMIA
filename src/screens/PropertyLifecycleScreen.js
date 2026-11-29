@@ -16,6 +16,7 @@ import { decideRentalApplication, getRentalApplicationsReceived } from '../servi
 import { formatMoveIn } from '../services/rentalRules';
 import { changePropertyStatus, getManagedProperties, getPropertyHistory } from '../services/transitionService';
 import { getPropertyCounterpartMap } from '../services/propertyService';
+import { getMySubmittedReviews } from '../services/reviewService';
 import TransactionReviewModal from '../components/TransactionReviewModal';
 import {
   availableActions,
@@ -52,6 +53,15 @@ export default function PropertyLifecycleScreen({
   const [history, setHistory] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
   const [reviewTarget, setReviewTarget] = useState(null);
+  const [myReviews, setMyReviews] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    getMySubmittedReviews(currentSession?.id)
+      .then((list) => { if (alive) setMyReviews(list || []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [currentSession?.id]);
 
   const loadProperties = useCallback(async () => {
     try {
@@ -373,30 +383,40 @@ export default function PropertyLifecycleScreen({
                     </Pressable>
                   )}
 
-                {isTerminal && (
-                  <Pressable
-                    accessibilityRole="button"
-                    style={[styles.primaryBtn, { height: 46 }]}
-                    onPress={() =>
-                      setReviewTarget({
-                        propertyId: selectedProp.id,
-                        propertyTitle: selectedProp.title,
-                        targetRole: role === 'agent' ? 'seller' : selectedProp.agent_id ? 'agent' : 'buyer',
-                        targetId: role === 'agent' ? selectedProp.seller_id : selectedProp.agent_id || null,
-                        targetName:
-                          role === 'agent'
-                            ? selectedProp.seller_name || 'Seller'
-                            : selectedProp.agent_id
-                            ? selectedProp.agent_name || 'Agent'
-                            : 'Buyer',
-                      })
-                    }
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      ★ Rate {role === 'agent' ? 'Seller' : selectedProp.agent_id ? 'Agent' : 'Buyer'}
-                    </Text>
-                  </Pressable>
-                )}
+                {isTerminal && (() => {
+                  const alreadyRated = myReviews.find((r) => r.property_id === selectedProp.id);
+                  if (alreadyRated) {
+                    return (
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#2E6B3E' }}>
+                        ✓ Transaction rated ★ {alreadyRated.rating}/5
+                      </Text>
+                    );
+                  }
+                  return (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.primaryBtn, { height: 46 }]}
+                      onPress={() =>
+                        setReviewTarget({
+                          propertyId: selectedProp.id,
+                          propertyTitle: selectedProp.title,
+                          targetRole: role === 'agent' ? 'seller' : selectedProp.agent_id ? 'agent' : 'buyer',
+                          targetId: role === 'agent' ? selectedProp.seller_id : selectedProp.agent_id || null,
+                          targetName:
+                            role === 'agent'
+                              ? selectedProp.seller_name || 'Seller'
+                              : selectedProp.agent_id
+                              ? selectedProp.agent_name || 'Agent'
+                              : 'Buyer',
+                        })
+                      }
+                    >
+                      <Text style={styles.primaryBtnText}>
+                        ★ Rate {role === 'agent' ? 'Seller' : selectedProp.agent_id ? 'Agent' : 'Buyer'}
+                      </Text>
+                    </Pressable>
+                  );
+                })()}
 
                 <Text style={styles.noteText}>{statusGuidance(selectedProp, role) || 'note: only valid status changes (no Sold → Active)'}</Text>
 
@@ -515,12 +535,13 @@ export default function PropertyLifecycleScreen({
         targetRole={reviewTarget?.targetRole}
         targetName={reviewTarget?.targetName}
         onClose={() => setReviewTarget(null)}
-        onSubmitted={(saved) =>
+        onSubmitted={(saved) => {
+          setMyReviews((prev) => [saved, ...prev]);
           setMessage({
             kind: 'success',
             text: `Thank you! Rated ${saved.target_name} ★ ${saved.rating}/5.`,
-          })
-        }
+          });
+        }}
       />
     </SafeAreaView>
   );

@@ -364,24 +364,67 @@ function MainHome({ profile }) {
                       ? `★ ${ratingSummary.average} / 5 (${ratingSummary.count} review${ratingSummary.count > 1 ? 's' : ''} · ${ratingSummary.recommendPct}% recommend)`
                       : '★ No ratings yet — complete a sale or rental to earn reviews'}
                   </Text>
+                  {ratingSummary.reviews.slice(0, 3).map((rev) => (
+                    <View
+                      key={rev.id}
+                      style={{
+                        marginTop: 6,
+                        paddingTop: 6,
+                        borderTopWidth: 1,
+                        borderTopColor: 'rgba(41,36,36,0.15)',
+                        gap: 2,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#292424' }}>
+                        ★ {rev.rating}/5 · from {rev.reviewer_role || 'user'}
+                        {rev.would_recommend ? ' · Recommends' : ''}
+                      </Text>
+                      {rev.comment ? (
+                        <Text style={{ fontSize: 12, color: '#66605A' }}>“{rev.comment}”</Text>
+                      ) : null}
+                    </View>
+                  ))}
                 </View>
 
-                {userRole === 'buyer' && ['Enquiries', 'Messages'].map((label) => (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      const target = label.toLowerCase();
-                      if (profile?.id && target === 'enquiries') {
-                        markTabSeen(profile.id, 'enquiries');
-                        setTabBadges((prev) => ({ ...prev, Profile: 0 }));
-                      }
-                      setActiveTab(target);
-                    }}
-                  >
-                    <Text style={s.link}>{label === 'Enquiries' ? 'My enquiries' : label}</Text>
-                  </Pressable>
-                ))}
+                {userRole === 'buyer' && (
+                  <View style={{ gap: 10, marginBottom: 14 }}>
+                    {[
+                      { id: 'messages', label: 'Messages', sub: 'Chat directly with Agents & Sellers' },
+                      { id: 'enquiries', label: 'View enquiries', sub: 'Track your questions & replies' },
+                    ].map((btn) => (
+                      <Pressable
+                        key={btn.id}
+                        accessibilityRole="button"
+                        style={{
+                          borderWidth: 1,
+                          borderColor: '#292424',
+                          borderRadius: 8,
+                          paddingHorizontal: 16,
+                          paddingVertical: 13,
+                          backgroundColor: '#F6F5F0',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                        onPress={() => {
+                          if (profile?.id && btn.id === 'enquiries') {
+                            markTabSeen(profile.id, 'enquiries');
+                            setTabBadges((prev) => ({ ...prev, Profile: 0 }));
+                          }
+                          setActiveTab(btn.id);
+                        }}
+                      >
+                        <View style={{ gap: 2 }}>
+                          <Text style={{ fontSize: 15, fontWeight: '700', color: '#292424' }}>
+                            {btn.label}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: '#66605A' }}>{btn.sub}</Text>
+                        </View>
+                        <Text style={{ fontSize: 16, fontWeight: '700', color: '#B6331E' }}>→</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   style={styles.testNotifBtn}

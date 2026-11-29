@@ -114,9 +114,9 @@ export default function BrowseScreen({
               placeholderTextColor={c.text}
               value={search}
               onChangeText={onSearch}
-              style={s.input}
+              style={[s.input, { marginBottom: 6 }]}
             />
-            <View style={s.row}>
+            <View style={[s.row, { marginTop: 4, gap: 10 }]}>
               {["all", "sale", "rent"].map((type) => (
                 <FilterChip
                   key={type}

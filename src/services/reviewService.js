@@ -23,6 +23,17 @@ async function writeLocal(list) {
   }
 }
 
+async function resolveAuthUserId(fallbackId) {
+  if (fallbackId) return fallbackId;
+  if (!isSupabaseConfigured) return null;
+  try {
+    const { data } = await getSupabase().auth.getUser();
+    return data?.user?.id || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Saves a post-sale / post-rental rating & questionnaire answer in Supabase
  * (`public.transaction_reviews`) with a seamless local mirror fallback.
@@ -44,16 +55,44 @@ export async function submitTransactionReview({
   if (!propertyId) throw new Error('Property is required.');
   if (!rating || rating < 1 || rating > 5) throw new Error('Please choose an overall star rating (1 to 5).');
 
+  const resolvedReviewerId = await resolveAuthUserId(reviewerId);
+  let resolvedTargetId = targetId || null;
+  let resolvedTargetRole = targetRole || 'agent';
+
+  if (isSupabaseConfigured && !resolvedTargetId) {
+    try {
+      const { data: prop } = await getSupabase()
+        .from('properties')
+        .select('seller_id,agent_id')
+        .eq('id', propertyId)
+        .maybeSingle();
+      if (prop) {
+        if (reviewerRole === 'buyer') {
+          resolvedTargetId = prop.agent_id || prop.seller_id || null;
+          resolvedTargetRole = prop.agent_id ? 'agent' : 'seller';
+        } else if (reviewerRole === 'agent') {
+          resolvedTargetId = prop.seller_id || null;
+          resolvedTargetRole = 'seller';
+        } else if (reviewerRole === 'seller' && prop.agent_id) {
+          resolvedTargetId = prop.agent_id;
+          resolvedTargetRole = 'agent';
+        }
+      }
+    } catch {
+      // Server trigger resolves target_id on insert for sold/under_offer properties
+    }
+  }
+
   const cleanComment = String(comment || '').trim().slice(0, 500) || null;
   const record = {
     id: randomUUID(),
     property_id: propertyId,
     property_title: propertyTitle || 'Property',
-    reviewer_id: reviewerId || null,
+    reviewer_id: resolvedReviewerId,
     reviewer_role: reviewerRole || 'buyer',
-    target_id: targetId || null,
-    target_role: targetRole || 'agent',
-    target_name: targetName || targetRole || 'Partner',
+    target_id: resolvedTargetId,
+    target_role: resolvedTargetRole,
+    target_name: targetName || resolvedTargetRole || 'Partner',
     rating: Number(rating),
     communication_rating: Number(communicationRating || rating),
     professionalism_rating: Number(professionalismRating || rating),
@@ -77,10 +116,12 @@ export async function submitTransactionReview({
           would_recommend: record.would_recommend,
           comment: record.comment,
         })
-        .select('id,created_at')
+        .select('id,target_id,target_role,created_at')
         .single();
       if (!error && data?.id) {
         record.id = data.id;
+        record.target_id = data.target_id || record.target_id;
+        record.target_role = data.target_role || record.target_role;
         record.created_at = data.created_at || record.created_at;
       } else if (error?.code === '23505') {
         throw new Error('You have already rated this transaction.');
@@ -110,13 +151,14 @@ export async function submitTransactionReview({
  * Returns all reviews authored by the signed-in user (to mark completed ratings).
  */
 export async function getMySubmittedReviews(reviewerId) {
+  const uid = await resolveAuthUserId(reviewerId);
   const remote = [];
-  if (isSupabaseConfigured && reviewerId) {
+  if (isSupabaseConfigured && uid) {
     try {
       const { data, error } = await getSupabase()
         .from('transaction_reviews')
         .select('id,property_id,reviewer_id,target_id,target_role,rating,would_recommend,comment,created_at')
-        .eq('reviewer_id', reviewerId)
+        .eq('reviewer_id', uid)
         .order('created_at', { ascending: false })
         .limit(100);
       if (!error && Array.isArray(data)) remote.push(...data);
@@ -125,7 +167,7 @@ export async function getMySubmittedReviews(reviewerId) {
     }
   }
 
-  const local = (await readLocal()).filter((r) => !reviewerId || r.reviewer_id === reviewerId);
+  const local = (await readLocal()).filter((r) => uid && r.reviewer_id === uid);
   const byKey = new Map();
   for (const r of [...remote, ...local]) {
     const key = `${r.property_id}:${r.target_role}`;
@@ -137,14 +179,15 @@ export async function getMySubmittedReviews(reviewerId) {
 /**
  * Returns aggregated star rating summary for a user (shown on Profile & Agent Dashboard).
  */
-export async function getUserRatingSummary(userId, role) {
+export async function getUserRatingSummary(userId) {
+  const uid = await resolveAuthUserId(userId);
   const remote = [];
-  if (isSupabaseConfigured && userId) {
+  if (isSupabaseConfigured && uid) {
     try {
       const { data, error } = await getSupabase()
         .from('transaction_reviews')
         .select('id,property_id,reviewer_role,target_id,target_role,rating,communication_rating,professionalism_rating,would_recommend,comment,created_at')
-        .eq('target_id', userId)
+        .eq('target_id', uid)
         .order('created_at', { ascending: false })
         .limit(50);
       if (!error && Array.isArray(data)) remote.push(...data);
@@ -153,9 +196,7 @@ export async function getUserRatingSummary(userId, role) {
     }
   }
 
-  const local = (await readLocal()).filter(
-    (r) => (userId && r.target_id === userId) || (!r.target_id && role && r.target_role === role)
-  );
+  const local = (await readLocal()).filter((r) => uid && r.target_id === uid);
   const byId = new Map();
   for (const r of [...remote, ...local]) {
     if (!byId.has(r.id)) byId.set(r.id, r);
