@@ -12,7 +12,7 @@ import { emptyFilters } from '../services/buyerFilters';
 import { getFavourites, setFavourite } from '../services/favouriteService';
 import { buyerStyles as s } from '../styles/buyerTheme';
 
-export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest, onRequestHandled, visible, activityRequest }) {
+export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest, onRequestHandled, visible, activityRequest, onOverlayChange }) {
   const [page, setPage] = useState(null);
   const [propertyId, setPropertyId] = useState(null);
   const [filters, setFilters] = useState(emptyFilters);
@@ -27,6 +27,10 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
   const [busy, setBusy] = useState(new Set());
   const pending = useRef(new Set());
   const ids = new Set(rows?.map((row) => row.property_id));
+
+  useEffect(() => {
+    onOverlayChange(visible && Boolean(page));
+  }, [visible, page, onOverlayChange]);
 
   const loadFavourites = useCallback(async () => {
     try {
