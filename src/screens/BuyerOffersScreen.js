@@ -8,10 +8,10 @@ import { getMySubmittedReviews } from '../services/reviewService';
 import TransactionReviewModal from '../components/TransactionReviewModal';
 import { buyerColors as c, buyerStyles as s } from '../styles/buyerTheme';
 
-export default function BuyerOffersScreen({ submitted }) {
+export default function BuyerOffersScreen({ submitted, initialKind }) {
   const { profile } = useAuth();
   const buyerId = profile?.id;
-  const [kind, setKind] = useState(submitted || 'offer');
+  const [kind, setKind] = useState(submitted || initialKind || 'offer');
   const [rows, setRows] = useState(null);
   const [viewings, setViewings] = useState([]);
   const [subBadges, setSubBadges] = useState({});
@@ -25,19 +25,19 @@ export default function BuyerOffersScreen({ submitted }) {
     const ticket = ++sequence.current.version;
     setRefreshing(true);
     try {
-      const [data, myViewings, badges, submittedReviews] = await Promise.all([
-        getBuyerSubmissions(),
+      const data = await getBuyerSubmissions();
+      if (ticket !== sequence.current.version) return;
+      setRows(data);
+      setError('');
+      const [viewingResult, badgeResult, reviewResult] = await Promise.allSettled([
         getViewingsForRole('buyer', buyerId),
         getSubTabBadges(profile),
         getMySubmittedReviews(buyerId),
       ]);
-      if (ticket === sequence.current.version) {
-        setRows(data);
-        setViewings(myViewings);
-        setSubBadges(badges || {});
-        setMyReviews(submittedReviews || []);
-        setError('');
-      }
+      if (ticket !== sequence.current.version) return;
+      if (viewingResult.status === 'fulfilled') setViewings(viewingResult.value);
+      if (badgeResult.status === 'fulfilled') setSubBadges(badgeResult.value || {});
+      if (reviewResult.status === 'fulfilled') setMyReviews(reviewResult.value || []);
     } catch (failure) {
       if (ticket === sequence.current.version) {
         setError(failure.message || 'Unable to load your activity.');
@@ -74,7 +74,7 @@ export default function BuyerOffersScreen({ submitted }) {
           <Text style={s.label}>Refresh</Text>
         </Pressable>
       </View>
-      <View style={s.row}>
+      <View style={[s.row, { flexWrap: 'wrap', alignItems: 'stretch', gap: 8 }]}>
         {[
           { id: 'offer', label: 'Offers', count: subBadges.offer || 0 },
           { id: 'rental', label: 'Applications', count: subBadges.rental || 0 },
@@ -91,12 +91,12 @@ export default function BuyerOffersScreen({ submitted }) {
                 setSubBadges((prev) => ({ ...prev, [tabItem.id]: 0 }));
               }
             }}
-            style={[s.button, { flex: 1 }, kind === tabItem.id && s.primary]}
+            style={[s.button, { flexGrow: 1, paddingHorizontal: 8 }, kind === tabItem.id && s.primary]}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               <Text style={kind === tabItem.id ? s.primaryText : s.text}>{tabItem.label}</Text>
               {tabItem.count > 0 && (
-                <View style={{ minWidth: 16, height: 16, borderRadius: 8, backgroundColor: kind === tabItem.id ? '#292424' : '#B6331E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                <View style={{ minWidth: 16, height: 16, borderRadius: 8, backgroundColor: kind === tabItem.id ? c.text : c.red, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
                   <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700', lineHeight: 12 }}>
                     {tabItem.count > 9 ? '9+' : tabItem.count}
                   </Text>
@@ -119,7 +119,9 @@ export default function BuyerOffersScreen({ submitted }) {
       {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
 
       {kind === 'viewing' ? (
-        viewings.length === 0 ? (
+        refreshing && !rows ? (
+          <ActivityIndicator accessibilityLabel="Loading viewings" color={c.red} />
+        ) : viewings.length === 0 ? (
           <Text style={s.text}>No viewings booked yet.</Text>
         ) : (
           viewings.map((v) => (
@@ -147,7 +149,7 @@ export default function BuyerOffersScreen({ submitted }) {
           )}
           {visible?.map((row) => {
             const existingReview = myReviews.find(
-              (r) => r.property_id === (row.property_id || row.id)
+              (r) => r.property_id === row.property_id
             );
             return (
               <View key={row.id} style={s.summary}>
@@ -162,8 +164,9 @@ export default function BuyerOffersScreen({ submitted }) {
                     ? '£' + Number(row.amount).toLocaleString('en-GB')
                     : 'Move-in ' + row.move_in_date}
                 </Text>
+                {row.created_at && <Text style={s.label}>Submitted {new Date(row.created_at).toLocaleDateString('en-GB')}</Text>}
                 {!!row.notes && <Text style={s.label}>{row.notes}</Text>}
-                {row.status === 'accepted' && (
+                {row.can_review && (
                   existingReview ? (
                     <Text style={[s.label, { color: '#2E6B3E', fontWeight: '700', marginTop: 4 }]}>
                       ✓ Rated ★ {existingReview.rating}/5
@@ -185,7 +188,7 @@ export default function BuyerOffersScreen({ submitted }) {
       )}
       <TransactionReviewModal
         visible={!!reviewRow}
-        propertyId={reviewRow?.property_id || reviewRow?.id}
+        propertyId={reviewRow?.property_id}
         propertyTitle={reviewRow?.title}
         reviewerId={buyerId}
         reviewerRole="buyer"
