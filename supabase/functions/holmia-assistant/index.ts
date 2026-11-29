@@ -4,7 +4,7 @@
 // Every database read uses the caller's own JWT, so RLS decides what the
 // assistant can see: a Buyer gets the public catalogue and their favourites,
 // a Seller their own listings and requests, an Agent their assigned portfolio.
-import { GoogleGenAI } from "npm:@google/genai";
+import { GoogleGenAI } from "npm:@google/genai@3.2.0";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "gemini-4-hydrogen";
@@ -156,36 +156,52 @@ Deno.serve(async (req) => {
           .map((m) => `${m.role === "assistant" ? "Assistant" : "User"}: ${m.content}`)
           .join("\n\n");
 
-  try {
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      store: false,
-      system_instruction: `${SYSTEM_BASE}\n\n${ROLE_GUIDE[role]}\n\nThe user is ${userName} (${role}).\n${dataText}`,
-      input: promptInput,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: OUTPUT_SCHEMA,
-      },
-    });
+  const systemText = `${SYSTEM_BASE}\n\n${ROLE_GUIDE[role]}\n\nThe user is ${userName} (${role}).\n${dataText}`;
 
-    const text = interaction.output_text ?? "";
+  try {
+    let interaction;
+    try {
+      interaction = await ai.interactions.create({
+        model: MODEL,
+        store: false,
+        system_instruction: systemText,
+        input: promptInput,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: OUTPUT_SCHEMA,
+        },
+      });
+    } catch (firstErr) {
+      const firstStatus = (firstErr as { status?: number })?.status;
+      if (firstStatus !== 400) throw firstErr;
+      // Retry without strict response_format if the model/tier rejects JSON schema formatting
+      interaction = await ai.interactions.create({
+        model: MODEL,
+        store: false,
+        system_instruction: `${systemText}\n\nRespond ONLY with valid JSON: {"reply":"...","suggested_listing_ids":["id1"]}`,
+        input: promptInput,
+      });
+    }
+
+    const rawText = (interaction.output_text ?? "").trim();
+    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/, "").trim();
     let parsed: { reply?: string; suggested_listing_ids?: string[] } = {};
     try {
-      parsed = JSON.parse(text);
+      parsed = JSON.parse(cleaned);
     } catch {
-      parsed = { reply: text, suggested_listing_ids: [] };
+      parsed = { reply: rawText, suggested_listing_ids: [] };
     }
     const byId = new Map(context.listings.map((l) => [l.id, l]));
     const listings = (parsed.suggested_listing_ids ?? []).map((id) => byId.get(id)).filter(Boolean).slice(0, 3)
       .map((l) => ({ id: l!.id, title: l!.title, price: l!.price, listing_type: l!.listing_type, property_type: l!.property_type, location: l!.location, status: l!.status, image_url: l!.image_url ?? null }));
     return json({ reply: parsed.reply || "I could not produce an answer. Please rephrase.", listings });
   } catch (error) {
+    console.error("holmia-assistant Gemini error:", error);
     const err = error as { status?: number; message?: string };
     const status = err?.status;
     if (status === 429) return json({ error: "The assistant is busy. Try again in a moment." }, 429);
     if (status === 401 || status === 403) return json({ error: "The assistant key is invalid (check the GEMINI_API_KEY secret)." }, 503);
-    if (status) return json({ error: `Assistant error (${status}): ${err?.message || "Please try again."}` }, 502);
-    return json({ error: "The assistant could not answer. Please try again." }, 500);
+    return json({ error: `Assistant error (${status || 500}): ${err?.message || String(error)}` }, 502);
   }
 });
