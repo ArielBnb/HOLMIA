@@ -125,22 +125,18 @@ export default function PropertyDetailsScreen({
                 : "Apply to rent"}
             </Text>
           </Pressable>
-          {onViewing && (
-            <Pressable
-              accessibilityRole="button"
-              style={s.button}
-              onPress={() => onViewing(property)}
-            >
-              <Text style={s.text}>Book a viewing</Text>
+          <View style={[s.row, { alignItems: "stretch" }]}>
+            <Pressable accessibilityRole="button" style={[s.button, { flex: 1 }]}
+              onPress={() => onEnquiry(property)}>
+              <Text style={[s.text, { textAlign: "center" }]}>Send enquiry</Text>
             </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            style={s.button}
-            onPress={() => onEnquiry(property)}
-          >
-            <Text style={s.text}>Send enquiry</Text>
-          </Pressable>
+            {onViewing && (
+              <Pressable accessibilityRole="button" style={[s.button, { flex: 1 }]}
+                onPress={() => onViewing(property)}>
+                <Text style={[s.text, { textAlign: "center" }]}>Book viewing</Text>
+              </Pressable>
+            )}
+          </View>
         </>
       )}
     </ScrollView>
