@@ -54,6 +54,7 @@ begin
   end loop;
   perform set_config('request.jwt.claims',json_build_object('sub',other_buyer,'role','authenticated')::text,true);
   assert not exists(select 1 from public.buyer_submissions());
+  assert not exists(select 1 from public.buyer_activity());
   assert not exists(select 1 from public.offers where id=oid);
   assert not exists(select 1 from public.rental_applications where id=aid);
   insert into public.offers(property_id,amount) values(sale,210000) returning id into competing_offer;
@@ -71,6 +72,16 @@ begin
   perform public.accept_offer(oid);
   perform set_config('request.jwt.claims',json_build_object('sub',buyer,'role','authenticated')::text,true);
   assert (select count(*) from public.buyer_submissions() where status='accepted')=2;
+  assert exists(select 1 from public.buyer_activity()
+    where id=oid and property_id=sale and seller_id=seller and agent_id=agent and not can_review);
+  assert exists(select 1 from public.buyer_activity()
+    where id=aid and property_id=rental and seller_id=seller and agent_id=agent and not can_review);
+  perform set_config('request.jwt.claims',json_build_object('sub',seller,'role','authenticated')::text,true);
+  perform public.change_property_status(sale,'sold');
+  perform public.start_tenancy(aid);
+  perform set_config('request.jwt.claims',json_build_object('sub',buyer,'role','authenticated')::text,true);
+  assert (select count(*) from public.buyer_activity() where can_review)=2;
+
   assert exists(select 1 from public.buyer_submissions() where id=oid and title='Sale fixture' and notes='Offer note');
   assert exists(select 1 from public.buyer_submissions() where id=aid and title='Rental fixture' and move_in_date=current_date+5);
   begin insert into public.offers(property_id,amount) values(sale,1); assert false; exception when check_violation then null; end;
