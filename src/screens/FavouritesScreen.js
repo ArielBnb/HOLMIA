@@ -5,7 +5,7 @@ import { buyerColors as c, buyerStyles as s } from '../styles/buyerTheme';
 
 export default function FavouritesScreen({ rows, loading, onOpen, onRemove, busy }) {
   return (
-    <ScrollView style={s.page} contentContainerStyle={[s.content, { paddingTop: 54 }]}>
+    <ScrollView style={s.page} contentContainerStyle={s.content}>
       <Text style={s.heading}>Favourites</Text>
       {loading && <ActivityIndicator color={c.red} accessibilityLabel="Loading favourites" />}
       {!loading && rows?.length === 0 && <Text style={s.text}>Your saved properties will appear here.</Text>}
@@ -22,7 +22,7 @@ export default function FavouritesScreen({ rows, loading, onOpen, onRemove, busy
               {property && <Text style={s.label}>{formatPrice(property)}</Text>}
             </View>
           </Pressable>
-          <FavouriteButton saved disabled={busy.has(id)} onPress={() => onRemove(id)} />
+          <FavouriteButton saved disabled={busy.size > 0} onPress={() => onRemove(id)} />
         </View>
       ))}
     </ScrollView>
