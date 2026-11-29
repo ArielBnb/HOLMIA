@@ -27,9 +27,16 @@ export async function submitPropertyRequest(property, id, values) {
 export async function getBuyerSubmissions() {
   const rows = [];
   const size = 200;
+  let procedure = 'buyer_activity';
+
   for (let start = 0; ; start += size) {
-    const { data, error } = await getSupabase().rpc('buyer_submissions')
+    const fetchPage = () => getSupabase().rpc(procedure)
       .order('created_at', { ascending: false }).order('id').order('kind').range(start, start + size - 1);
+    let { data, error } = await fetchPage();
+    if (start === 0 && error?.code === 'PGRST202') {
+      procedure = 'buyer_submissions';
+      ({ data, error } = await fetchPage());
+    }
     if (error) throw error;
     rows.push(...data);
     if (data.length < size) return rows;
