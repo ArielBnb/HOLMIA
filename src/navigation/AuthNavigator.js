@@ -40,6 +40,7 @@ function MainHome({ profile }) {
   // Role-specific initial tab & navigation (Figma 13: Dashboard is Agent home)
   const [activeTab, setActiveTab] = useState(userRole === 'agent' ? 'stats' : 'listings');
   const [buyerTab, setBuyerTab] = useState('Browse');
+  const [buyerOverlay, setBuyerOverlay] = useState(false);
   const [editingProperty, setEditingProperty] = useState(null);
   const [viewingDetailsProperty, setViewingDetailsProperty] = useState(null);
   const [chatConvId, setChatConvId] = useState(null);
@@ -323,6 +324,7 @@ function MainHome({ profile }) {
                     tab={buyerTab} onTab={selectBuyerTab} tabBadges={tabBadges}
                     openRequest={buyerOpenRequest} onRequestHandled={clearBuyerRequest}
                     visible={activeTab === 'listings'} activityRequest={activityRequest}
+                    onOverlayChange={setBuyerOverlay}
                   />
                 )}
                 {activeTab === 'listings' && userRole === 'seller' && (
@@ -494,7 +496,7 @@ function MainHome({ profile }) {
 
       {/* AI assistant for every role (Supabase Edge Function holmia-assistant).
           Rendered last so it stays above the tab content on every platform. */}
-      <AssistantChat profile={profile} onOpenListing={handleAssistantListing} />
+      <AssistantChat profile={profile} onOpenListing={handleAssistantListing} hideLauncher={buyerOverlay} />
     </SafeAreaView>
   );
 }
