@@ -15,6 +15,8 @@ import { acceptOffer, getOffersReceived, rejectOffer } from '../services/offerSe
 import { decideRentalApplication, getRentalApplicationsReceived } from '../services/rentalService';
 import { formatMoveIn } from '../services/rentalRules';
 import { changePropertyStatus, getManagedProperties, getPropertyHistory } from '../services/transitionService';
+import { getPropertyCounterpartMap } from '../services/propertyService';
+import TransactionReviewModal from '../components/TransactionReviewModal';
 import {
   availableActions,
   historyLine,
@@ -49,12 +51,19 @@ export default function PropertyLifecycleScreen({
   const [message, setMessage] = useState(null); // { kind: 'success' | 'error', text }
   const [history, setHistory] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState(null);
 
   const loadProperties = useCallback(async () => {
     try {
       const rows = await getManagedProperties(currentSession);
-      setProperties(rows);
-      setSelectedPropId((current) => (current && rows.some((p) => p.id === current) ? current : rows[0]?.id || null));
+      const counterparts = await getPropertyCounterpartMap(rows).catch(() => ({}));
+      const enriched = (rows ?? []).map((p) => ({
+        ...p,
+        seller_name: counterparts[p.id]?.seller_name || p.seller_name || null,
+        agent_name: counterparts[p.id]?.agent_name || p.agent_name || null,
+      }));
+      setProperties(enriched);
+      setSelectedPropId((current) => (current && enriched.some((p) => p.id === current) ? current : enriched[0]?.id || null));
     } catch (failure) {
       setProperties((current) => current ?? []);
       setMessage({ kind: 'error', text: failure.message });
@@ -116,6 +125,20 @@ export default function PropertyLifecycleScreen({
       setMessage({ kind: 'success', text: `Status changed: ${statusName(selectedProp.status)} → ${statusName(effectiveTarget)}.${released}` });
       setNote('');
       setTargetStatus('');
+      if (isFinalStatus(effectiveTarget)) {
+        setReviewTarget({
+          propertyId: selectedProp.id,
+          propertyTitle: selectedProp.title,
+          targetRole: role === 'agent' ? 'seller' : selectedProp.agent_id ? 'agent' : 'buyer',
+          targetId: role === 'agent' ? selectedProp.seller_id : selectedProp.agent_id || null,
+          targetName:
+            role === 'agent'
+              ? selectedProp.seller_name || 'Seller'
+              : selectedProp.agent_id
+              ? selectedProp.agent_name || 'Agent'
+              : 'Buyer',
+        });
+      }
     } catch (failure) {
       setMessage({ kind: 'error', text: `Transition refused: ${failure.message}` });
     } finally {
@@ -246,6 +269,20 @@ export default function PropertyLifecycleScreen({
                   </View>
                 </View>
 
+                {/* Linked Seller (for Agent) or Assigned Agent (for Seller) */}
+                <View style={styles.statusRow}>
+                  <Text style={styles.rowText}>
+                    {role === 'agent' ? 'Seller' : 'Assigned agent'}
+                  </Text>
+                  <Text style={[styles.rowText, { fontWeight: '700' }]}>
+                    {role === 'agent'
+                      ? selectedProp.seller_name || 'Seller'
+                      : selectedProp.agent_id
+                      ? selectedProp.agent_name || 'Assigned Agent'
+                      : 'Direct (No Agent)'}
+                  </Text>
+                </View>
+
                 {/* Change status to (only the actions allowed for this role and status) */}
                 <Text style={styles.sectionLabel}>Change status to</Text>
                 <Pressable
@@ -335,6 +372,31 @@ export default function PropertyLifecycleScreen({
                       </Text>
                     </Pressable>
                   )}
+
+                {isTerminal && (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={[styles.primaryBtn, { height: 46 }]}
+                    onPress={() =>
+                      setReviewTarget({
+                        propertyId: selectedProp.id,
+                        propertyTitle: selectedProp.title,
+                        targetRole: role === 'agent' ? 'seller' : selectedProp.agent_id ? 'agent' : 'buyer',
+                        targetId: role === 'agent' ? selectedProp.seller_id : selectedProp.agent_id || null,
+                        targetName:
+                          role === 'agent'
+                            ? selectedProp.seller_name || 'Seller'
+                            : selectedProp.agent_id
+                            ? selectedProp.agent_name || 'Agent'
+                            : 'Buyer',
+                      })
+                    }
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      ★ Rate {role === 'agent' ? 'Seller' : selectedProp.agent_id ? 'Agent' : 'Buyer'}
+                    </Text>
+                  </Pressable>
+                )}
 
                 <Text style={styles.noteText}>{statusGuidance(selectedProp, role) || 'note: only valid status changes (no Sold → Active)'}</Text>
 
@@ -443,6 +505,23 @@ export default function PropertyLifecycleScreen({
           </>
         )}
       </ScrollView>
+      <TransactionReviewModal
+        visible={!!reviewTarget}
+        propertyId={reviewTarget?.propertyId}
+        propertyTitle={reviewTarget?.propertyTitle}
+        reviewerId={currentSession?.id}
+        reviewerRole={role}
+        targetId={reviewTarget?.targetId}
+        targetRole={reviewTarget?.targetRole}
+        targetName={reviewTarget?.targetName}
+        onClose={() => setReviewTarget(null)}
+        onSubmitted={(saved) =>
+          setMessage({
+            kind: 'success',
+            text: `Thank you! Rated ${saved.target_name} ★ ${saved.rating}/5.`,
+          })
+        }
+      />
     </SafeAreaView>
   );
 }

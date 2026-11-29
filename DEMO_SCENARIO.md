@@ -38,7 +38,7 @@ flowchart LR
 ### Acte 1 — Accueil, Connexion & Répartition (0:00 – 0:45)
 - **Intervenant :** Timothé (intro d'équipe)
 - **Actions à l'écran :**
-  1. Montrer l'écran d'accueil **City Estate** (`LoginScreen`).
+  1. Montrer l'écran d'accueil **HOLMIA** (`LoginScreen`).
   2. Montrer qu'on peut se connecter par **Username ou Email + Password** (et montrer brièvement le lien *Create account*).
   3. Se connecter avec **`seller@holmia.example`** (ABD prend la main).
 - **Points de grille cochés :**
@@ -75,12 +75,12 @@ flowchart LR
        - **Active listings** & **Average price** (cartes terracotta Figma)
        - **Active listings per user**
        - **Offers per property**
-  2. Aller dans **`Review`** (`Listings to review`) :
-     - Le brouillon **`Chelsea Garden Flat`** créé par ABD apparaît avec son badge `Draft` et son aperçu image !
+  2. Aller dans **`Review`** (`Listings to review` — **pastille rouge `1`** dès la connexion !) :
+     - Le brouillon **`Chelsea Garden Flat`** créé par ABD apparaît avec son badge `Draft`, sa photo HD et le bouton **`Message Seller`** (messagerie privée RLS).
      - Cliquer **`Approve`** ➔ le bien passe instantanément de `Draft` à **`Active`**.
   3. Aller dans **`Properties`** (`Managed properties`) :
-     - Montrer la recherche (`Search...`) et les 4 pills (`All`, `Active`, `Under offer`, `Sold`).
-     - Cliquer sur **`Chelsea Garden Flat`** ➔ montrer son **`Status history`** (`Draft → Active`, horodaté avec l'auteur).
+     - Montrer les vignettes photos, la recherche (`Search...`) et les 4 pills (`All`, `Active`, `Under offer`, `Sold`).
+     - Cliquer sur **`Chelsea Garden Flat`** ➔ cliquer sur **`Show status history ▾`** pour montrer son historique (`Draft → Active`, horodaté avec l'auteur).
 - **Points de grille cochés :**
   - ✅ *Visual quality, ergonomics, Figma fidelity* (**2/2 pts**)
   - ✅ *Reliability & relevance of displayed info* (**2/2 pts**)
@@ -111,18 +111,18 @@ flowchart LR
 ### Acte 5 — Décision atomique, verrouillage & cycle de vie irréversible (4:15 – 5:45)
 - **Intervenant :** Timothé (**Agent**) + ABD (**Seller**)
 - **Actions à l'écran :**
-  1. Sur la fenêtre **Agent**, cliquer directement sur la **notification pop-up** (ou aller dans **`Received`**) :
+  1. Sur la fenêtre **Agent**, noter les **pastilles rouges** sur **`Received`** et sur chaque sous-catégorie (`Offers`, `Viewings`, `Enquiries`) — persistantes même après déconnexion/reconnexion :
      - Sous-onglet **`Viewings`** : montrer la demande de visite d'Ariel (date + créneau `14:00`) et cliquer **`Confirm`** (statut `Confirmed` + pop-up de confirmation).
      - Sous-onglet **`Enquiries`** : répondre à la question d'Ariel (*"Yes, south-facing! Looking forward to seeing you at the viewing."*).
      - Sous-onglet **`Offers`** : accepter l'offre de **£475,000** (et expliquer à l'oral que si d'autres offres concurrentes existaient, elles sont **rejetées atomiquement** dans la même transaction SQL).
   2. Aller sur **`Properties` → `Chelsea Garden Flat`** (`Manage property`) :
-     - Constater que le statut est passé automatiquement à **`Under Offer`**.
-     - Cliquer **`Edit details`** : montrer que **Price**, **Listing type** et **Property type** sont **verrouillés** (*locked when Under Offer*), alors que la description reste modifiable !
-     - Revenir sur `Manage property` : sélectionner **`Sold`** dans `Change status to`, saisir une note (*"Completion signed"*), confirmer **`Update status`**.
+     - Constater que le statut est passé automatiquement à **`Under Offer`** (avec **`Mark as Sold`** déjà pré-sélectionné par défaut).
+     - Cliquer **`Edit details`** : montrer que **Price**, **Listing type** et **Property type** sont **verrouillés** (*locked when Under Offer*), alors que la description et la photo restent modifiables !
+     - Revenir sur `Manage property` : saisir une note (*"Completion signed"*), confirmer **`Update status`** ➔ **`Sold`**.
      - Montrer que **`Sold` est un état terminal irréversible** (impossible de repasser `Sold → Active`, bouton bloqué + règle DB).
-     - Montrer le **`Status history`** complet : `Created → Draft → Active → Under Offer → Sold` avec dates, auteurs et notes !
-  3. Retour éclair sur la fenêtre **Buyer (`Offers` & `Profile → My enquiries`)** :
-     - L'acheteur voit son offre passée à **`Accepted`** et la réponse de l'agent à son enquiry.
+     - Ouvrir **`Show status history ▾`** : montrer l'historique complet `Created → Draft → Active → Under Offer → Sold` avec dates, auteurs et notes !
+  3. Retour éclair sur la fenêtre **Buyer** :
+     - Noter la **pastille rouge** sur l'onglet **`Offers`** et sur les sous-onglets **`Offers` / `Viewings`** dès la reconnexion : l'acheteur voit son offre passée à **`Accepted`**, sa visite **`Confirmed`**, et la réponse de l'agent dans `Profile → My enquiries`.
 - **Points de grille cochés :**
   - ✅ *Listing Lifecycle (IMPORTANT)* : `Draft → Active → Under Offer → Sold`, verrouillages, terminal state, audit trail (**100 % validé**)
   - ✅ *Accurate presentation of the process to follow* (**2/2 pts**)
@@ -136,6 +136,7 @@ flowchart LR
      - Choisir une **date d'emménagement** dans le calendrier (`MoveInDate`) + ajouter une note (*"Postgraduate student, references ready"*).
   2. Sur **Agent / Seller (`Received → Applications`)** :
      - Montrer la candidature reçue avec la date d'emménagement et la note, puis **`Accept`** ➔ passage cohérent du cycle locatif (`Active → Under Offer → Rented`).
+  3. **Bonus IA — « Ask HOLMIA » :** ouvrir le bouton flottant **`Ask HOLMIA`** (disponible pour Buyer, Seller et Agent) pour montrer l'assistant IA intégré (Edge Function Supabase).
 - **Points de grille cochés :**
   - ✅ *Rental Applications (FOR RENT)* avec *move-in date* et *notes* (**100 % validé**)
 
@@ -170,7 +171,7 @@ flowchart LR
 | Utilisation efficace des médias | 2 | Photos des biens + sélecteur d'images + illustrations fallback |
 | Créativité (hors cahier des charges) | 2 | Notifications pop-up temps réel + modération brouillons + double BDD |
 | Code commenté + liste des références | 2 | Acte 7 (`README.md` References + repositories commentés) |
-| **Extensions bonus** | **+5** | **Scheduling of viewings (Figma 18)**, API Supabase, Realtime pop-ups, images BDD, 300+ tests E2E, SQLite locale |
+| **Extensions bonus** | **+5** | **Scheduling of viewings (Figma 18)**, **Ask HOLMIA (IA)**, **Supabase Storage upload**, **pastilles rouges inter-sessions**, Realtime pop-ups, 300+ tests E2E, SQLite locale |
 | **Pénalités évitées** | **0** | 0 template UI tiers, 0 crash, `npm run lint` = 0 erreur |
 
 ---

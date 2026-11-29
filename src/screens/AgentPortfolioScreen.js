@@ -10,7 +10,7 @@ import {
   Pressable,
   RefreshControl,
 } from 'react-native';
-import { deleteOwnProperty, getProperties } from '../services/propertyService';
+import { deleteOwnProperty, getProperties, getPropertyCounterpartMap } from '../services/propertyService';
 import { getOffersReceived } from '../services/offerService';
 
 export default function AgentPortfolioScreen({
@@ -41,14 +41,24 @@ export default function AgentPortfolioScreen({
 
     try {
       const data = await getProperties({ activeOnly: false });
-      // Real offer counts (public.offers_received: own / assigned listings only).
-      let counts = {};
-      try {
-        counts = (await getOffersReceived()).reduce((acc, o) => ({ ...acc, [o.property_id]: (acc[o.property_id] || 0) + 1 }), {});
-      } catch {
-        // Offers not available yet: show 0 rather than an estimate.
-      }
-      setProperties(filterByRole(data ?? []).map((p) => ({ ...p, offersCount: counts[p.id] || 0 })));
+      const scoped = filterByRole(data ?? []);
+      // Real offer counts & counterpart display names (Seller name for Agent, Agent name for Seller)
+      const [counts, counterparts] = await Promise.all([
+        getOffersReceived()
+          .then((list) =>
+            (list ?? []).reduce((acc, o) => ({ ...acc, [o.property_id]: (acc[o.property_id] || 0) + 1 }), {})
+          )
+          .catch(() => ({})),
+        getPropertyCounterpartMap(scoped).catch(() => ({})),
+      ]);
+      setProperties(
+        scoped.map((p) => ({
+          ...p,
+          seller_name: counterparts[p.id]?.seller_name || p.seller_name || null,
+          agent_name: counterparts[p.id]?.agent_name || p.agent_name || null,
+          offersCount: counts[p.id] || 0,
+        }))
+      );
     } catch {
       // Keep current list on failure
     } finally {
@@ -240,8 +250,8 @@ export default function AgentPortfolioScreen({
 
                 <Text style={styles.propertySubtitle} numberOfLines={1}>
                   {userRole === 'agent'
-                    ? `${item.seller_name || item.location || 'UK'} · ${formatPrice(item)}`
-                    : `${formatPrice(item)} · ${item.listing_type === 'sale' ? 'Sale' : 'Rent'} · ${item.offersCount} offer${item.offersCount !== 1 ? 's' : ''}`}
+                    ? `${item.seller_name ? `Seller: ${item.seller_name}` : item.location || 'UK'} · ${formatPrice(item)}`
+                    : `${formatPrice(item)} · ${item.agent_id ? `Agent: ${item.agent_name || 'Assigned'}` : 'Direct (No Agent)'} · ${item.offersCount} offer${item.offersCount !== 1 ? 's' : ''}`}
                 </Text>
               </Pressable>
 
