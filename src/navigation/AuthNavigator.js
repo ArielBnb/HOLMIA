@@ -15,6 +15,7 @@ import {
   subscribeToLocalNotifications,
 } from '../services/notificationService';
 import { getTabBadges, markTabSeen } from '../services/badgeService';
+import { getUserRatingSummary } from '../services/reviewService';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import EmailConfirmationScreen from '../screens/EmailConfirmationScreen';
@@ -44,6 +45,15 @@ function MainHome({ profile }) {
   const [directThread, setDirectThread] = useState(null);
   const [activeNotification, setActiveNotification] = useState(null);
   const [tabBadges, setTabBadges] = useState({});
+  const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0, recommendPct: 0, reviews: [] });
+
+  useEffect(() => {
+    let alive = true;
+    getUserRatingSummary(profile?.id, userRole)
+      .then((res) => { if (alive && res) setRatingSummary(res); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [profile?.id, userRole, activeTab]);
 
   const refreshBadges = useCallback(async () => {
     try {
@@ -342,6 +352,11 @@ function MainHome({ profile }) {
                   {profile.username ? (
                     <Text style={styles.profileMeta}>Username: {profile.username}</Text>
                   ) : null}
+                  <Text style={[styles.profileMeta, { fontWeight: '700', color: '#B6331E', marginTop: 4 }]}>
+                    {ratingSummary.count > 0
+                      ? `★ ${ratingSummary.average} / 5 (${ratingSummary.count} review${ratingSummary.count > 1 ? 's' : ''} · ${ratingSummary.recommendPct}% recommend)`
+                      : '★ No ratings yet — complete a sale or rental to earn reviews'}
+                  </Text>
                 </View>
 
                 {userRole === 'buyer' && ['Enquiries', 'Messages'].map((label) => (

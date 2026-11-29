@@ -11,6 +11,7 @@ import {
 import { getSupabase } from '../config/supabase';
 import { getProperties } from '../services/propertyService';
 import { getOffersReceived } from '../services/offerService';
+import { getUserRatingSummary } from '../services/reviewService';
 
 const EMPTY_STATS = {
   activeCount: 0,
@@ -56,10 +57,14 @@ export default function AgentStatsScreen({ currentSession }) {
   const [stats, setStats] = useState(EMPTY_STATS);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [rating, setRating] = useState({ average: 0, count: 0 });
 
   const loadStats = useCallback(async () => {
     try {
       const client = getSupabase();
+      getUserRatingSummary(agentId, 'agent')
+        .then((res) => { if (res) setRating({ average: res.average, count: res.count }); })
+        .catch(() => {});
       const { data, error: rpcError } = await client.rpc('agent_dashboard');
       const parsed = !rpcError ? parseRpcPayload(data) : null;
       if (parsed && (parsed.activeCount > 0 || parsed.offersPerProperty.length > 0)) {
@@ -173,7 +178,14 @@ export default function AgentStatsScreen({ currentSession }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {/* Figma 13 Header */}
-        <Text style={styles.screenTitle}>Dashboard</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={styles.screenTitle}>Dashboard</Text>
+          {rating.count > 0 ? (
+            <Text style={{ fontSize: 13, fontWeight: '700', color: '#B6331E' }}>
+              ★ {rating.average}/5 ({rating.count})
+            </Text>
+          ) : null}
+        </View>
         {stats.scopeNote ? <Text style={styles.emptyText}>{stats.scopeNote}</Text> : null}
         {!loaded && <ActivityIndicator color="#B6331E" accessibilityLabel="Loading statistics" />}
         {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}

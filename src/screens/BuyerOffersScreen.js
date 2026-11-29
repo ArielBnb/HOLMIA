@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { getBuyerSubmissions } from '../services/submissionService';
 import { getViewingsForRole } from '../services/viewingService';
 import { getSubTabBadges, markTabSeen } from '../services/badgeService';
+import { getMySubmittedReviews } from '../services/reviewService';
+import TransactionReviewModal from '../components/TransactionReviewModal';
 import { buyerColors as c, buyerStyles as s } from '../styles/buyerTheme';
 
 export default function BuyerOffersScreen({ submitted }) {
@@ -13,6 +15,8 @@ export default function BuyerOffersScreen({ submitted }) {
   const [rows, setRows] = useState(null);
   const [viewings, setViewings] = useState([]);
   const [subBadges, setSubBadges] = useState({});
+  const [myReviews, setMyReviews] = useState([]);
+  const [reviewRow, setReviewRow] = useState(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const sequence = useRef({ version: 0 });
@@ -21,15 +25,17 @@ export default function BuyerOffersScreen({ submitted }) {
     const ticket = ++sequence.current.version;
     setRefreshing(true);
     try {
-      const [data, myViewings, badges] = await Promise.all([
+      const [data, myViewings, badges, submittedReviews] = await Promise.all([
         getBuyerSubmissions(),
         getViewingsForRole('buyer', buyerId),
         getSubTabBadges(profile),
+        getMySubmittedReviews(buyerId),
       ]);
       if (ticket === sequence.current.version) {
         setRows(data);
         setViewings(myViewings);
         setSubBadges(badges || {});
+        setMyReviews(submittedReviews || []);
         setError('');
       }
     } catch (failure) {
@@ -139,24 +145,56 @@ export default function BuyerOffersScreen({ submitted }) {
               {kind === 'offer' ? 'No offers yet.' : 'No rental applications yet.'}
             </Text>
           )}
-          {visible?.map((row) => (
-            <View key={row.id} style={s.summary}>
-              <View style={s.row}>
-                <Text style={[s.text, { flex: 1, fontWeight: '700' }]}>{row.title}</Text>
-                <View style={s.badge}>
-                  <Text style={[s.label, { textTransform: 'capitalize' }]}>{row.status}</Text>
+          {visible?.map((row) => {
+            const existingReview = myReviews.find(
+              (r) => r.property_id === (row.property_id || row.id)
+            );
+            return (
+              <View key={row.id} style={s.summary}>
+                <View style={s.row}>
+                  <Text style={[s.text, { flex: 1, fontWeight: '700' }]}>{row.title}</Text>
+                  <View style={s.badge}>
+                    <Text style={[s.label, { textTransform: 'capitalize' }]}>{row.status}</Text>
+                  </View>
                 </View>
+                <Text style={s.label}>
+                  {kind === 'offer'
+                    ? '£' + Number(row.amount).toLocaleString('en-GB')
+                    : 'Move-in ' + row.move_in_date}
+                </Text>
+                {!!row.notes && <Text style={s.label}>{row.notes}</Text>}
+                {row.status === 'accepted' && (
+                  existingReview ? (
+                    <Text style={[s.label, { color: '#2E6B3E', fontWeight: '700', marginTop: 4 }]}>
+                      ✓ Rated ★ {existingReview.rating}/5
+                    </Text>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[s.button, s.primary, { marginTop: 6, height: 38 }]}
+                      onPress={() => setReviewRow(row)}
+                    >
+                      <Text style={s.primaryText}>★ Rate Seller / Agent</Text>
+                    </Pressable>
+                  )
+                )}
               </View>
-              <Text style={s.label}>
-                {kind === 'offer'
-                  ? '£' + Number(row.amount).toLocaleString('en-GB')
-                  : 'Move-in ' + row.move_in_date}
-              </Text>
-              {!!row.notes && <Text style={s.label}>{row.notes}</Text>}
-            </View>
-          ))}
+            );
+          })}
         </>
       )}
+      <TransactionReviewModal
+        visible={!!reviewRow}
+        propertyId={reviewRow?.property_id || reviewRow?.id}
+        propertyTitle={reviewRow?.title}
+        reviewerId={buyerId}
+        reviewerRole="buyer"
+        targetId={reviewRow?.agent_id || reviewRow?.seller_id || null}
+        targetRole={reviewRow?.agent_id ? 'agent' : 'seller'}
+        targetName={reviewRow?.agent_id ? 'Estate Agent' : 'Seller'}
+        onClose={() => setReviewRow(null)}
+        onSubmitted={(saved) => setMyReviews((prev) => [saved, ...prev])}
+      />
     </ScrollView>
   );
 }
