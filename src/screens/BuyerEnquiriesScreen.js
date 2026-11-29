@@ -6,13 +6,14 @@ import { ActivityIndicator, Pressable, RefreshControl, SafeAreaView, ScrollView,
 import { getProperties } from '../services/propertyService';
 import { getMyEnquiries, sendEnquiry } from '../services/enquiryService';
 import { isViewingEnquiry } from '../services/viewingService';
+import { buyerColors as colors } from '../styles/buyerTheme';
 import { ENQUIRY_MAX, ENQUIRY_STATUS, enquiryStatus } from '../services/enquiryRules';
 
-const border = '#292424';
-const danger = '#B6331E';
+const border = colors.border;
+const danger = colors.red;
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-export default function BuyerEnquiriesScreen() {
+export default function BuyerEnquiriesScreen({ onBack }) {
   const [listings, setListings] = useState([]);
   const [enquiries, setEnquiries] = useState(null);
   const [propertyId, setPropertyId] = useState('');
@@ -25,15 +26,16 @@ export default function BuyerEnquiriesScreen() {
   const request = useRef(null);
 
   const load = useCallback(async () => {
-    try {
-      const [mine, active] = await Promise.all([getMyEnquiries(), getProperties({ activeOnly: true })]);
-      setEnquiries((mine ?? []).filter((e) => !isViewingEnquiry(e)));
-      setListings(active);
-      setError('');
-    } catch (failure) {
-      setError(failure.message);
-      setEnquiries((current) => current ?? []);
+    const [inbox, catalogue] = await Promise.allSettled([
+      getMyEnquiries(),
+      getProperties({ activeOnly: true }),
+    ]);
+    if (inbox.status === 'fulfilled') {
+      setEnquiries(inbox.value.filter((enquiry) => !isViewingEnquiry(enquiry)));
     }
+    if (catalogue.status === 'fulfilled') setListings(catalogue.value);
+    const failure = inbox.status === 'rejected' ? inbox : catalogue;
+    setError(failure.status === 'rejected' ? failure.reason.message || 'Unable to refresh enquiries.' : '');
   }, []);
 
   useEffect(() => {
@@ -81,7 +83,9 @@ export default function BuyerEnquiriesScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
-        <Text style={styles.heading}>My enquiries</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to profile" onPress={onBack}>
+          <Text style={styles.heading}>← My enquiries</Text>
+        </Pressable>
         <Text style={styles.meta}>Ask a question about a listing. The seller or their agent replies here.</Text>
 
         <View style={styles.card}>
@@ -127,7 +131,7 @@ export default function BuyerEnquiriesScreen() {
             <Text style={styles.link}>↻ Refresh</Text>
           </Pressable>
         </View>
-        {enquiries === null && <ActivityIndicator color="#B6331E" />}
+        {enquiries === null && !error && <ActivityIndicator color={colors.red} />}
         {enquiries?.length === 0 && <Text style={styles.meta}>No enquiries yet.</Text>}
         {enquiries?.map((e) => {
           const s = ENQUIRY_STATUS[enquiryStatus(e)];
@@ -142,7 +146,7 @@ export default function BuyerEnquiriesScreen() {
               {e.reply ? (
                 <View style={styles.replyBox}>
                   <Text style={styles.replyLabel}>
-                    {e.replied_by_name || 'Reply'}{e.replied_by_role ? ` (${e.replied_by_role})` : ''} · {when(e.replied_at)}
+                    {e.replied_by_name || 'Reply'}{e.replied_by_role ? ` (${e.replied_by_role})` : ''}{e.replied_at ? ` · ${when(e.replied_at)}` : ''}
                   </Text>
                   <Text style={styles.replyText}>{e.reply}</Text>
                 </View>

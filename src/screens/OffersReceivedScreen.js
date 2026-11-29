@@ -37,9 +37,9 @@ function Badge({ text, bg, fg }) {
   return <Text style={[styles.badge, { backgroundColor: bg, color: fg }]}>{text}</Text>;
 }
 
-export default function OffersReceivedScreen({ currentSession, initialThread, onClearInitialThread }) {
+export default function OffersReceivedScreen({ currentSession, initialThread, initialSection, onClearInitialThread }) {
   const role = currentSession?.role;
-  const [section, setSection] = useState(initialThread ? 'messages' : 'offers'); // 'offers' | 'rentals' | 'viewings' | 'enquiries' | 'messages'
+  const [section, setSection] = useState(initialThread ? 'messages' : initialSection || 'offers'); // 'offers' | 'rentals' | 'viewings' | 'enquiries' | 'messages'
   // Private property messages (Seller <-> Agent, Agent <-> Buyer, direct Seller <-> Buyer).
   const inbox = useConversations(role === 'seller' || role === 'agent');
   const [thread, setThread] = useState(initialThread || null);

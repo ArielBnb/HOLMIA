@@ -84,9 +84,11 @@ export async function submitTransactionReview({
         record.created_at = data.created_at || record.created_at;
       } else if (error?.code === '23505') {
         throw new Error('You have already rated this transaction.');
+      } else if (reviewerRole === 'buyer') {
+        throw error || new Error('Unable to confirm that your rating was saved.');
       }
     } catch (err) {
-      if (err?.message === 'You have already rated this transaction.') throw err;
+      if (reviewerRole === 'buyer' || err?.message === 'You have already rated this transaction.') throw err;
       // Fall back to local persistence if migration 20261129120000 is not applied yet
     }
   }
@@ -125,7 +127,10 @@ export async function getMySubmittedReviews(reviewerId) {
     }
   }
 
-  const local = (await readLocal()).filter((r) => !reviewerId || r.reviewer_id === reviewerId);
+  const local = (await readLocal()).filter((r) =>
+    (!reviewerId || r.reviewer_id === reviewerId) &&
+    (!isSupabaseConfigured || r.reviewer_role !== 'buyer')
+  );
   const byKey = new Map();
   for (const r of [...remote, ...local]) {
     const key = `${r.property_id}:${r.target_role}`;

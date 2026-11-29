@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -28,7 +29,7 @@ import AgentStatsScreen from '../screens/AgentStatsScreen';
 import SellerPropertyFormScreen from '../screens/SellerPropertyFormScreen';
 import OffersReceivedScreen from '../screens/OffersReceivedScreen';
 import BuyerEnquiriesScreen from '../screens/BuyerEnquiriesScreen';
-import BuyerNavigator from './BuyerNavigator';
+import BuyerNavigator, { BuyerTabBar } from './BuyerNavigator';
 import AssistantChat from '../components/AssistantChat';
 import { authStyles as s } from '../styles/authTheme';
 
@@ -39,6 +40,7 @@ function MainHome({ profile }) {
   // Role-specific initial tab & navigation (Figma 13: Dashboard is Agent home)
   const [activeTab, setActiveTab] = useState(userRole === 'agent' ? 'stats' : 'listings');
   const [buyerTab, setBuyerTab] = useState('Browse');
+  const [buyerOverlay, setBuyerOverlay] = useState(false);
   const [editingProperty, setEditingProperty] = useState(null);
   const [viewingDetailsProperty, setViewingDetailsProperty] = useState(null);
   const [chatConvId, setChatConvId] = useState(null);
@@ -93,6 +95,25 @@ function MainHome({ profile }) {
     };
   }, [profile, refreshBadges]);
 
+  const [buyerOpenRequest, setBuyerOpenRequest] = useState(null);
+  const [activityRequest, setActivityRequest] = useState(null);
+  const [receivedRequest, setReceivedRequest] = useState(null);
+  const clearBuyerRequest = useCallback(() => setBuyerOpenRequest(null), []);
+
+  useEffect(() => {
+    if (userRole !== 'buyer' || !['profile', 'enquiries', 'messages'].includes(activeTab)) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeTab === 'profile') {
+        setBuyerTab('Browse');
+        setActiveTab('listings');
+      } else {
+        setActiveTab('profile');
+      }
+      return true;
+    });
+    return () => listener.remove();
+  }, [activeTab, userRole]);
+
   const dismissNotification = useCallback(() => {
     setActiveNotification(null);
   }, []);
@@ -107,12 +128,22 @@ function MainHome({ profile }) {
         setChatConvId(notif.conversationId);
       }
       if (notif.targetTab === 'buyer_offers' && userRole === 'buyer') {
+        setBuyerOpenRequest({});
+        setActivityRequest({ kind: notif.section, sequence: Date.now() });
         setBuyerTab('Offers');
         setActiveTab('listings');
       } else if (notif.targetTab === 'buyer_favourites' && userRole === 'buyer') {
+        setBuyerOpenRequest({});
         setBuyerTab('Favourites');
         setActiveTab('listings');
       } else if (notif.targetTab) {
+        if (userRole === 'buyer') {
+          setBuyerOpenRequest({});
+          setBuyerTab('Profile');
+        } else if (notif.section) {
+          setDirectThread(null);
+          setReceivedRequest({ section: notif.section, sequence: Date.now() });
+        }
         setActiveTab(notif.targetTab);
       }
     },
@@ -121,7 +152,6 @@ function MainHome({ profile }) {
 
   // A listing card tapped in the AI assistant: Buyer -> property details,
   // Seller / Agent -> the listing's status and history screen.
-  const [buyerOpenRequest, setBuyerOpenRequest] = useState(null);
   const handleAssistantListing = (listing) => {
     if (!listing?.id) return;
     if (userRole === 'buyer') {
@@ -190,8 +220,8 @@ function MainHome({ profile }) {
     { id: 'profile', label: 'Profile' },
   ];
 
-  const buyerTabs = ['Browse', 'Favourites', 'Offers', 'Profile'].map((label) => ({ id: label, label }));
   function selectBuyerTab(label) {
+    setActivityRequest(null);
     setBuyerTab(label);
     setActiveTab(label === 'Profile' ? 'profile' : 'listings');
     if (profile?.id && (label === 'Offers' || label === 'Profile')) {
@@ -200,7 +230,7 @@ function MainHome({ profile }) {
     }
   }
 
-  const tabs = userRole === 'agent' ? agentTabs : userRole === 'seller' ? sellerTabs : buyerTabs;
+  const tabs = userRole === 'agent' ? agentTabs : sellerTabs;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -266,7 +296,8 @@ function MainHome({ profile }) {
 
                 {activeTab === 'offers' && (
                   <OffersReceivedScreen
-                    key={directThread ? `thread-${directThread.propertyId}` : 'offers-default'}
+                    key={directThread ? `thread-${directThread.propertyId}` : receivedRequest?.sequence}
+                    initialSection={receivedRequest?.section}
                     currentSession={profile}
                     initialThread={directThread}
                     onClearInitialThread={() => setDirectThread(null)}
@@ -288,10 +319,12 @@ function MainHome({ profile }) {
             {userRole !== 'agent' && (
               <>
                 {/* Wireframe 10: Seller listings / Buyer catalogue */}
-                {activeTab === 'listings' && userRole === 'buyer' && (
+                {userRole === 'buyer' && (
                   <BuyerNavigator
                     tab={buyerTab} onTab={selectBuyerTab} tabBadges={tabBadges}
-                    openRequest={buyerOpenRequest}
+                    openRequest={buyerOpenRequest} onRequestHandled={clearBuyerRequest}
+                    visible={activeTab === 'listings'} activityRequest={activityRequest}
+                    onOverlayChange={setBuyerOverlay}
                   />
                 )}
                 {activeTab === 'listings' && userRole === 'seller' && (
@@ -311,21 +344,24 @@ function MainHome({ profile }) {
 
                 {activeTab === 'received' && userRole === 'seller' && (
                   <OffersReceivedScreen
-                    key={directThread ? `thread-${directThread.propertyId}` : 'received-default'}
+                    key={directThread ? `thread-${directThread.propertyId}` : receivedRequest?.sequence}
+                    initialSection={receivedRequest?.section}
                     currentSession={profile}
                     initialThread={directThread}
                     onClearInitialThread={() => setDirectThread(null)}
                   />
                 )}
 
-                {activeTab === 'enquiries' && userRole === 'buyer' && <BuyerEnquiriesScreen />}
+                {activeTab === 'enquiries' && userRole === 'buyer' && (
+                  <BuyerEnquiriesScreen onBack={() => setActiveTab('profile')} />
+                )}
 
                 {/* Messages Screen */}
                 {activeTab === 'messages' && (
                   <MessagesScreen
                     currentSession={profile}
                     initialConversationId={chatConvId}
-                    onBackToNav={() => setActiveTab('listings')}
+                    onBackToNav={() => setActiveTab(userRole === 'buyer' ? 'profile' : 'listings')}
                   />
                 )}
               </>
@@ -418,17 +454,19 @@ function MainHome({ profile }) {
         )}
       </View>
 
-      {/* Figma Bottom Navigation Bar (pure white #FFFFFF) */}
-      {!(userRole === 'buyer' && activeTab === 'listings') && <View style={styles.bottomNav}>
+      {userRole === 'buyer' && activeTab !== 'listings' && (
+        <BuyerTabBar tab="Profile" tabBadges={tabBadges} onTab={selectBuyerTab} />
+      )}
+      {userRole !== 'buyer' && <View style={styles.bottomNav}>
         {tabs.map((tab) => {
-          const isActive = userRole === 'buyer' ? tab.id === 'Profile' && activeTab === 'profile' : activeTab === tab.id;
+          const isActive = activeTab === tab.id;
           const badgeCount = Number(tabBadges[tab.id] || 0);
           return (
             <Pressable
               key={tab.id}
               style={styles.navItem}
               onPress={() => {
-                if (userRole === 'buyer') { selectBuyerTab(tab.id); return; }
+                setReceivedRequest(null);
                 setEditingProperty(null);
                 setViewingDetailsProperty(null);
                 if (tab.id !== 'messages' && tab.id !== 'enquiries') {
@@ -458,7 +496,7 @@ function MainHome({ profile }) {
 
       {/* AI assistant for every role (Supabase Edge Function holmia-assistant).
           Rendered last so it stays above the tab content on every platform. */}
-      <AssistantChat profile={profile} onOpenListing={handleAssistantListing} />
+      <AssistantChat profile={profile} onOpenListing={handleAssistantListing} hideLauncher={buyerOverlay} />
     </SafeAreaView>
   );
 }

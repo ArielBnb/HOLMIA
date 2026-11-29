@@ -34,7 +34,7 @@ function ListingCard({ listing, onOpen }) {
   );
 }
 
-export default function AssistantChat({ profile, onOpenListing }) {
+export default function AssistantChat({ profile, onOpenListing, hideLauncher = false }) {
   const role = ['buyer', 'seller', 'agent'].includes(profile?.role) ? profile.role : 'buyer';
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]); // { role, content, listings? }
@@ -69,14 +69,16 @@ export default function AssistantChat({ profile, onOpenListing }) {
 
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Ask the HOLMIA assistant"
-        style={styles.fab}
-        onPress={() => setOpen(true)}
-      >
-        <Text style={styles.fabText}>✨ Ask HOLMIA</Text>
-      </Pressable>
+      {!hideLauncher && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ask the HOLMIA assistant"
+          style={styles.fab}
+          onPress={() => setOpen(true)}
+        >
+          <Text style={styles.fabText}>✨ Ask HOLMIA</Text>
+        </Pressable>
+      )}
 
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={styles.page}>

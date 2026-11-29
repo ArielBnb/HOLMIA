@@ -33,9 +33,9 @@ export default function BrowseScreen({
   const page = pagination.signature === signature ? pagination.page : 0;
   const [more, setMore] = useState(false);
   const [reload, setReload] = useState(0);
-  const request = useRef(0);
+  const fetching = useRef(false);
   useEffect(() => {
-    const id = ++request.current;
+    fetching.current = true;
     let alive = true;
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -51,8 +51,10 @@ export default function BrowseScreen({
           quickType,
           page,
         });
-        if (alive && id === request.current) {
-          setRows((old) => (page ? [...old, ...data] : data));
+        if (alive) {
+          setRows((old) => page
+            ? [...old, ...data.filter((item) => !old.some((property) => property.id === item.id))]
+            : data);
           setMore(data.length === 20);
         }
       } catch {
@@ -63,7 +65,10 @@ export default function BrowseScreen({
           );
         }
       } finally {
-        if (alive) setLoading(false);
+        if (alive) {
+          fetching.current = false;
+          setLoading(false);
+        }
       }
     }, 250);
     return () => {
@@ -77,15 +82,20 @@ export default function BrowseScreen({
   useEffect(() => {
     if (page !== 0 || !isActive) return;
     let alive = true;
+    let polling = false;
     const interval = setInterval(async () => {
+      if (fetching.current || polling) return;
+      polling = true;
       try {
         const data = await getBuyerProperties({ filters, search, quickType, page: 0 });
-        if (alive && Array.isArray(data)) {
+        if (alive && !fetching.current && Array.isArray(data)) {
           setRows(data);
           setMore(data.length === 20);
         }
       } catch {
         // Silent background refresh
+      } finally {
+        polling = false;
       }
     }, 5000);
     return () => {
