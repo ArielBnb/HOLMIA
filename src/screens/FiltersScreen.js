@@ -60,7 +60,7 @@ export default function FiltersScreen({ filters, onApply, onClose }) {
               keyboardType="decimal-pad"
               value={draft[key]}
               onChangeText={(value) => change(key, value)}
-              style={[s.input, { flex: 1 }]}
+              style={[s.input, { flex: 1, width: 0, minWidth: 0 }]}
             />
           ))}
         </View>
