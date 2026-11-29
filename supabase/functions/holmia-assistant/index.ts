@@ -1,13 +1,13 @@
 // HOLMIA assistant - Supabase Edge Function (Deno).
-// The Anthropic API key lives only here, as the Supabase secret ANTHROPIC_API_KEY
+// The Gemini API key lives only here, as the Supabase secret GEMINI_API_KEY
 // (never in the app: EXPO_PUBLIC_* values ship inside the bundle).
 // Every database read uses the caller's own JWT, so RLS decides what the
 // assistant can see: a Buyer gets the public catalogue and their favourites,
 // a Seller their own listings and requests, an Agent their assigned portfolio.
-import Anthropic from "npm:@anthropic-ai/sdk";
+import { GoogleGenAI } from "npm:@google/genai";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "gemini-4-hydrogen";
 const MAX_TURNS = 20;
 const MAX_CHARS = 2000;
 
@@ -141,35 +141,32 @@ Deno.serve(async (req) => {
   while (history.length && history[0].role !== "user") history.shift();
   if (!history.length || history[history.length - 1].role !== "user") return json({ error: "Write a message first." }, 400);
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) return json({ error: "The assistant is not configured yet (missing ANTHROPIC_API_KEY secret)." }, 503);
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) return json({ error: "The assistant is not configured yet (missing GEMINI_API_KEY secret)." }, 503);
 
   const context = await buildContext(db, role, auth.user.id);
   const dataText = Object.entries(context.blocks)
     .map(([tag, value]) => `<${tag}>\n${JSON.stringify(value)}\n</${tag}>`).join("\n");
   const userName = profile?.full_name || profile?.username || "the user";
 
-  const client = new Anthropic({ apiKey });
+  const ai = new GoogleGenAI({ apiKey });
   try {
-    const response = await client.beta.messages.create({
+    const interaction = await ai.interactions.create({
       model: MODEL,
-      max_tokens: 16000,
-      // Chat replies: low effort keeps answers fast and cheap; raise it if quality needs it.
-      output_config: { effort: "low", format: { type: "json_schema", schema: OUTPUT_SCHEMA } },
-      // If a safety classifier declines, the API retries on Anthropic's recommended fallback model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: [
-        { type: "text", text: `${SYSTEM_BASE}\n\n${ROLE_GUIDE[role]}` },
-        { type: "text", text: `The user is ${userName} (${role}).\n${dataText}` },
-      ],
-      messages: history,
+      store: false,
+      system_instruction: `${SYSTEM_BASE}\n\n${ROLE_GUIDE[role]}\n\nThe user is ${userName} (${role}).\n${dataText}`,
+      input: history.map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        content: m.content,
+      })),
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: OUTPUT_SCHEMA,
+      },
     });
 
-    if (response.stop_reason === "refusal") {
-      return json({ reply: "Sorry, I can't help with that request. Try asking about listings, offers or enquiries.", listings: [] });
-    }
-    const text = response.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
+    const text = interaction.output_text ?? "";
     let parsed: { reply?: string; suggested_listing_ids?: string[] } = {};
     try {
       parsed = JSON.parse(text);
@@ -181,9 +178,10 @@ Deno.serve(async (req) => {
       .map((l) => ({ id: l!.id, title: l!.title, price: l!.price, listing_type: l!.listing_type, property_type: l!.property_type, location: l!.location, status: l!.status, image_url: l!.image_url ?? null }));
     return json({ reply: parsed.reply || "I could not produce an answer. Please rephrase.", listings });
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) return json({ error: "The assistant is busy. Try again in a moment." }, 429);
-    if (error instanceof Anthropic.AuthenticationError) return json({ error: "The assistant key is invalid (check the ANTHROPIC_API_KEY secret)." }, 503);
-    if (error instanceof Anthropic.APIError) return json({ error: `Assistant error (${error.status}). Please try again.` }, 502);
+    const status = (error as { status?: number })?.status;
+    if (status === 429) return json({ error: "The assistant is busy. Try again in a moment." }, 429);
+    if (status === 401 || status === 403) return json({ error: "The assistant key is invalid (check the GEMINI_API_KEY secret)." }, 503);
+    if (status) return json({ error: `Assistant error (${status}). Please try again.` }, 502);
     return json({ error: "The assistant could not answer. Please try again." }, 500);
   }
 });
