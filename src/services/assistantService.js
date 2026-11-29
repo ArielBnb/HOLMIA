@@ -33,9 +33,17 @@ export const ASSISTANT_INTRO = {
 // messages: [{ role: 'user' | 'assistant', content: string }]
 // Returns { reply, listings: [{ id, title, price, listing_type, ... }] }.
 export async function askAssistant(messages) {
-  const { data, error } = await getSupabase().functions.invoke('holmia-assistant', {
-    body: { messages: messages.map(({ role, content }) => ({ role, content })) },
-  });
+  const payload = { body: { messages: messages.map(({ role, content }) => ({ role, content })) } };
+  const client = getSupabase();
+  let { data, error } = await client.functions.invoke('holmia-assistant', payload);
+  if (
+    error &&
+    (error.context?.status === 404 ||
+      error.name === 'FunctionsFetchError' ||
+      /not found|404|failed to send/i.test(error.message || ''))
+  ) {
+    ({ data, error } = await client.functions.invoke('clever-responder', payload));
+  }
   if (error) {
     // The function returns { error } with a readable message on 4xx / 5xx.
     let message = '';
