@@ -3,15 +3,14 @@
 --   listing under_offer + tenancy started       -> listing rented
 -- Mirrors RentalRepository.acceptApplication / completeRental (local SQLite).
 --
--- public.rental_applications was created by the deployed "final_workflows"
--- migration, which is not in this repository yet. This file only extends it.
+-- Extends public.rental_applications from 20261123120000_buyer_workflow_foundation.sql.
 -- Requires 20261121120000_offers_decisions.sql (private.is_offer_decider).
 begin;
 
 do $$
 begin
   if to_regclass('public.rental_applications') is null then
-    raise exception 'public.rental_applications is missing: commit and apply the final_workflows migration first';
+    raise exception 'public.rental_applications is missing: apply 20261123120000_buyer_workflow_foundation.sql first';
   end if;
 end $$;
 
