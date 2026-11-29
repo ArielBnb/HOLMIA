@@ -10,9 +10,9 @@ import PropertySubmissionScreen from '../screens/PropertySubmissionScreen';
 import SendEnquiryScreen from '../screens/SendEnquiryScreen';
 import { emptyFilters } from '../services/buyerFilters';
 import { getFavourites, setFavourite } from '../services/favouriteService';
-import { buyerStyles as s, buyerColors as c } from '../styles/buyerTheme';
+import { buyerStyles as s } from '../styles/buyerTheme';
 
-export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest = null }) {
+export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest, onRequestHandled, visible, activityRequest }) {
   const [page, setPage] = useState(null);
   const [propertyId, setPropertyId] = useState(null);
   const [filters, setFilters] = useState(emptyFilters);
@@ -58,6 +58,7 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
   }
 
   useEffect(() => {
+    if (!visible) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (enquiry) setEnquiry(null);
       else if (viewing) setViewing(null);
@@ -68,7 +69,7 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
       return true;
     });
     return () => listener.remove();
-  }, [enquiry, viewing, submission, page, tab, onTab]);
+  }, [visible, enquiry, viewing, submission, page, tab, onTab]);
 
   function open(id) {
     setPropertyId(id);
@@ -77,19 +78,21 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
 
   // Opened from outside (e.g. a listing recommended by the HOLMIA assistant).
   useEffect(() => {
-    if (!openRequest?.id) return undefined;
+    if (!openRequest) return undefined;
     const timer = setTimeout(() => {
       setEnquiry(null);
       setViewing(null);
       setSubmission(null);
+      setSubmitted(null);
       setPropertyId(openRequest.id);
-      setPage('details');
+      setPage(openRequest.id ? 'details' : null);
+      onRequestHandled();
     }, 0);
     return () => clearTimeout(timer);
-  }, [openRequest]);
+  }, [openRequest, onRequestHandled]);
 
   return (
-    <View style={s.page}>
+    <View style={[s.page, !visible && { display: 'none' }]}>
       {!!error && (
         <View style={[s.row, { paddingHorizontal: 32, paddingTop: 12 }]}>
           <Text accessibilityRole="alert" style={[s.error, { flex: 1 }]}>{error}</Text>
@@ -98,24 +101,32 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
       )}
       <View style={[s.page, (page || tab !== 'Browse') && { display: 'none' }]}>
         <BrowseScreen filters={filters} search={search} onSearch={setSearch} quickType={quickType}
-          onQuickType={setQuickType} onFilters={() => setPage('filters')} onOpen={open}
+          onQuickType={(type) => {
+            setQuickType(type);
+            if (filters.listingTypes.length) {
+              setFilters({ ...filters, listingTypes: [] });
+            }
+          }} onFilters={() => setPage('filters')} onOpen={open}
           onFavourite={toggle} favouriteIds={ids} favouriteBusy={busy} favouritesReady={!!rows && !busy.size}
-          isActive={!page && tab === 'Browse'} />
+          isActive={visible && !page && tab === 'Browse'} />
       </View>
       {!page && tab === 'Favourites' && (
         <FavouritesScreen rows={rows} loading={!rows && !error} onOpen={open} onRemove={toggle} busy={busy} />
       )}
-      {!page && tab === 'Offers' && <BuyerOffersScreen submitted={submitted} />}
+      {visible && !page && tab === 'Offers' && (
+        <BuyerOffersScreen key={activityRequest?.sequence} submitted={submitted} initialKind={activityRequest?.kind} />
+      )}
       {page === 'filters' && (
         <FiltersScreen filters={filters} onClose={() => setPage(null)}
           onApply={(value, { resetAll }) => {
             setFilters(value);
-            if (resetAll) { setQuickType('all'); setSearch(''); }
+            if (resetAll || value.listingTypes.length) setQuickType('all');
+            if (resetAll) setSearch('');
             setPage(null);
           }} />
       )}
       {page === 'details' && (
-        <PropertyDetailsScreen propertyId={propertyId} onBack={() => setPage(null)}
+        <PropertyDetailsScreen key={propertyId} propertyId={propertyId} onBack={() => setPage(null)}
           onAction={setSubmission} onEnquiry={setEnquiry} onViewing={setViewing} onFavourite={toggle}
           saved={ids.has(propertyId)} favouriteDisabled={!rows || !!busy.size} />
       )}
@@ -127,32 +138,30 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
         <BookViewingScreen property={viewing} onBack={() => setViewing(null)}
           onBooked={() => { setSubmitted('viewing'); setViewing(null); setPage(null); onTab('Offers'); }} />
       )}
-      {!page && (
-        <View style={{ marginHorizontal: 32, paddingVertical: 16, borderTopWidth: 1, borderColor: '#ddd',
-          flexDirection: 'row', justifyContent: 'space-between' }}>
-          {['Browse', 'Favourites', 'Offers', 'Profile'].map((label) => {
-            const count = Number(tabBadges[label] || 0);
-            return (
-              <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: tab === label }}
-                onPress={() => {
-                  onTab(label);
-                  setSubmitted(null);
-                  if (label === 'Favourites' && !pending.current.size) loadFavourites();
-                }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={{ color: c.text, fontSize: 12, fontWeight: tab === label ? '700' : '400' }}>{label}</Text>
-                  {count > 0 && (
-                    <View style={{ minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#B6331E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                      <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '700', lineHeight: 12 }}>{count > 9 ? '9+' : count}</Text>
-                    </View>
-                  )}
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {!page && <BuyerTabBar tab={tab} tabBadges={tabBadges} onTab={(label) => {
+        onTab(label);
+        setSubmitted(null);
+        if (label === 'Favourites' && !pending.current.size) loadFavourites();
+      }} />}
       {enquiry && <SendEnquiryScreen property={enquiry} onBack={() => setEnquiry(null)} />}
+    </View>
+  );
+}
+
+
+export function BuyerTabBar({ tab, tabBadges, onTab }) {
+  return (
+    <View style={s.tabBar}>
+      {['Browse', 'Favourites', 'Offers', 'Profile'].map((label) => {
+        const count = Number(tabBadges[label] || 0);
+        return (
+          <Pressable key={label} style={s.tabItem} accessibilityRole="tab"
+            accessibilityState={{ selected: tab === label }} onPress={() => onTab(label)}>
+            <Text style={[s.tabLabel, tab === label && { fontWeight: '700' }]}>{label}</Text>
+            {count > 0 && <Text style={s.tabCount}>{count > 9 ? '9+' : count}</Text>}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
