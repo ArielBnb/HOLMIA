@@ -15,6 +15,7 @@ import { acceptOffer, getOffersReceived, rejectOffer } from '../services/offerSe
 import { decideRentalApplication, getRentalApplicationsReceived } from '../services/rentalService';
 import { formatMoveIn } from '../services/rentalRules';
 import { changePropertyStatus, getManagedProperties, getPropertyHistory } from '../services/transitionService';
+import { getPropertyCounterpartMap } from '../services/propertyService';
 import {
   availableActions,
   historyLine,
@@ -53,8 +54,14 @@ export default function PropertyLifecycleScreen({
   const loadProperties = useCallback(async () => {
     try {
       const rows = await getManagedProperties(currentSession);
-      setProperties(rows);
-      setSelectedPropId((current) => (current && rows.some((p) => p.id === current) ? current : rows[0]?.id || null));
+      const counterparts = await getPropertyCounterpartMap(rows).catch(() => ({}));
+      const enriched = (rows ?? []).map((p) => ({
+        ...p,
+        seller_name: counterparts[p.id]?.seller_name || p.seller_name || null,
+        agent_name: counterparts[p.id]?.agent_name || p.agent_name || null,
+      }));
+      setProperties(enriched);
+      setSelectedPropId((current) => (current && enriched.some((p) => p.id === current) ? current : enriched[0]?.id || null));
     } catch (failure) {
       setProperties((current) => current ?? []);
       setMessage({ kind: 'error', text: failure.message });
@@ -244,6 +251,20 @@ export default function PropertyLifecycleScreen({
                   <View style={styles.pill}>
                     <Text style={styles.pillText}>{statusName(selectedProp.status)}</Text>
                   </View>
+                </View>
+
+                {/* Linked Seller (for Agent) or Assigned Agent (for Seller) */}
+                <View style={styles.statusRow}>
+                  <Text style={styles.rowText}>
+                    {role === 'agent' ? 'Seller' : 'Assigned agent'}
+                  </Text>
+                  <Text style={[styles.rowText, { fontWeight: '700' }]}>
+                    {role === 'agent'
+                      ? selectedProp.seller_name || 'Seller'
+                      : selectedProp.agent_id
+                      ? selectedProp.agent_name || 'Assigned Agent'
+                      : 'Direct (No Agent)'}
+                  </Text>
                 </View>
 
                 {/* Change status to (only the actions allowed for this role and status) */}

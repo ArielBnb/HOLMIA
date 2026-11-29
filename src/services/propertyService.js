@@ -230,3 +230,49 @@ export async function getBuyerProperty(id) {
   if (error) throw error;
   return data;
 }
+
+/**
+ * Resolves counterpart display names (seller_name for Agents, agent_name for Sellers)
+ * using public.list_property_counterparts() when deployed, with a graceful fallback
+ * to public.list_agents() for agent names.
+ */
+export async function getPropertyCounterpartMap(properties = []) {
+  const map = {};
+  if (!isSupabaseConfigured) return map;
+  const client = getSupabase();
+
+  try {
+    const { data, error } = await client.rpc('list_property_counterparts');
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        map[row.property_id] = {
+          seller_name: row.seller_name || null,
+          agent_name: row.agent_name || null,
+        };
+      }
+      return map;
+    }
+  } catch {
+    // RPC not deployed yet — fall back to list_agents()
+  }
+
+  try {
+    const { data: agents, error: agentsErr } = await client.rpc('list_agents');
+    if (!agentsErr && Array.isArray(agents)) {
+      const byAgentId = {};
+      for (const a of agents) {
+        byAgentId[a.id] = a.full_name || a.username || 'Agent';
+      }
+      for (const p of properties ?? []) {
+        map[p.id] = {
+          seller_name: p.seller_name || null,
+          agent_name: p.agent_id ? byAgentId[p.agent_id] || 'Assigned Agent' : null,
+        };
+      }
+    }
+  } catch {
+    // optional enrichment
+  }
+
+  return map;
+}

@@ -10,7 +10,7 @@ import {
   Pressable,
   RefreshControl,
 } from 'react-native';
-import { getProperties, updateProperty } from '../services/propertyService';
+import { getProperties, getPropertyCounterpartMap, updateProperty } from '../services/propertyService';
 
 export default function AgentReviewScreen({ currentSession, onEditProperty, onMessageSeller }) {
   const [drafts, setDrafts] = useState([]);
@@ -25,7 +25,13 @@ export default function AgentReviewScreen({ currentSession, onEditProperty, onMe
       const pendingReview = (all ?? []).filter(
         (p) => p.status === 'draft' && p.agent_id === agentId
       );
-      setDrafts(pendingReview);
+      const counterparts = await getPropertyCounterpartMap(pendingReview).catch(() => ({}));
+      setDrafts(
+        pendingReview.map((p) => ({
+          ...p,
+          seller_name: counterparts[p.id]?.seller_name || p.seller_name || null,
+        }))
+      );
     } catch {
       // Keep state on failure
     } finally {
@@ -133,6 +139,11 @@ export default function AgentReviewScreen({ currentSession, onEditProperty, onMe
                   <Text style={styles.draftPillText}>Draft</Text>
                 </View>
               </Pressable>
+              {item.seller_name ? (
+                <Text style={{ fontSize: 12, color: '#66605A', marginBottom: 8 }}>
+                  Seller: {item.seller_name}{item.location ? ` · ${item.location}` : ''}
+                </Text>
+              ) : null}
 
               {/* Actions matching Figma 16: Approve (Primary #B6331E) | Reject (Secondary) */}
               <View style={styles.actionRow}>
