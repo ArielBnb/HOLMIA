@@ -18,6 +18,20 @@ export const buyerStyles = StyleSheet.create({
     alignSelf: "center",
   },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  tabBar: {
+    flexDirection: 'row', alignSelf: 'center', width: '100%', maxWidth: 600,
+    backgroundColor: buyerColors.background, borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: buyerColors.border, paddingHorizontal: 16,
+  },
+  tabItem: {
+    flex: 1, minHeight: 52, flexDirection: 'row', flexWrap: 'wrap',
+    alignItems: 'center', justifyContent: 'center', gap: 3,
+  },
+  tabLabel: { color: buyerColors.text, fontSize: 12 },
+  tabCount: {
+    color: '#fff', backgroundColor: buyerColors.red, fontSize: 10,
+    fontWeight: '700', borderRadius: 8, paddingHorizontal: 4, overflow: 'hidden',
+  },
   heading: { fontSize: 21, fontWeight: "700", color: buyerColors.text },
   text: { color: buyerColors.text, fontSize: 15 },
   label: { color: buyerColors.text, fontSize: 14 },
