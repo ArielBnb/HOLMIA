@@ -8,7 +8,7 @@ export async function getFavourites() {
       .order('created_at', { ascending: false }).order('property_id')
       .range(offset, offset + 199);
     if (error) throw error;
-    rows.push(...(data ?? []).filter((r) => r.properties !== null));
+    rows.push(...(data ?? []));
     if ((data ?? []).length < 200) return rows;
   }
 }
@@ -21,13 +21,9 @@ export async function setFavourite(propertyId, saved) {
     if (error) throw error;
     return;
   }
-  let del = table.delete().eq('property_id', propertyId);
-  try {
-    const { data } = await client.auth.getUser();
-    if (data?.user?.id) del = del.eq('buyer_id', data.user.id);
-  } catch {
-    // RLS still enforces buyer_id = auth.uid()
-  }
-  const { error } = await del;
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error('Please log in again.');
+  const { error } = await table.delete().eq('property_id', propertyId).eq('buyer_id', auth.user.id);
   if (error) throw error;
 }
