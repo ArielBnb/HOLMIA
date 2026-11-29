@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -338,9 +339,12 @@ function MainHome({ profile }) {
               </>
             )}
 
-            {/* Profile Tab (Universal) */}
+            {/* Profile Tab (Universal, scrollable on smaller phones) */}
             {activeTab === 'profile' && (
-              <View style={styles.profileContainer}>
+              <ScrollView
+                style={{ flex: 1, backgroundColor: '#F6F5F0' }}
+                contentContainerStyle={[styles.profileContainer, { flex: undefined, paddingBottom: 96 }]}
+              >
                 <Text style={styles.profileTitle}>Profile</Text>
 
                 <View style={styles.profileCard}>
@@ -462,7 +466,7 @@ function MainHome({ profile }) {
                 >
                   <Text style={styles.logoutBtnText}>Logout</Text>
                 </Pressable>
-              </View>
+              </ScrollView>
             )}
           </>
         )}
