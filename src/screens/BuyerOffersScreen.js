@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { getBuyerSubmissions } from '../services/submissionService';
+import { getBuyerSubmissions, submitPropertyRequest } from '../services/submissionService';
+import { submissionValues } from '../services/submissionRules';
+import { randomUUID } from '../utils/uuid';
 import { getViewingsForRole } from '../services/viewingService';
 import { getSubTabBadges, markTabSeen } from '../services/badgeService';
 import { getMySubmittedReviews } from '../services/reviewService';
@@ -17,6 +19,11 @@ export default function BuyerOffersScreen({ submitted }) {
   const [subBadges, setSubBadges] = useState({});
   const [myReviews, setMyReviews] = useState([]);
   const [reviewRow, setReviewRow] = useState(null);
+  const [counterOfferRow, setCounterOfferRow] = useState(null);
+  const [counterAmount, setCounterAmount] = useState('');
+  const [counterNote, setCounterNote] = useState('');
+  const [counterBusy, setCounterBusy] = useState(false);
+  const [counterFeedback, setCounterFeedback] = useState('');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const sequence = useRef({ version: 0 });
@@ -163,6 +170,86 @@ export default function BuyerOffersScreen({ submitted }) {
                     : 'Move-in ' + row.move_in_date}
                 </Text>
                 {!!row.notes && <Text style={s.label}>{row.notes}</Text>}
+                {kind === 'offer' && row.status === 'rejected' && (
+                  counterOfferRow?.id === row.id ? (
+                    <View style={{ marginTop: 8, gap: 8 }}>
+                      <TextInput
+                        style={s.input}
+                        placeholder="New offer amount (£)"
+                        placeholderTextColor="#7A736D"
+                        keyboardType="decimal-pad"
+                        value={counterAmount}
+                        onChangeText={setCounterAmount}
+                        editable={!counterBusy}
+                      />
+                      <TextInput
+                        style={s.input}
+                        placeholder="Note (optional, e.g. Revised offer)"
+                        placeholderTextColor="#7A736D"
+                        value={counterNote}
+                        onChangeText={setCounterNote}
+                        editable={!counterBusy}
+                      />
+                      {counterFeedback ? <Text style={s.error}>{counterFeedback}</Text> : null}
+                      <View style={s.row}>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={counterBusy}
+                          style={[s.button, s.primary, { flex: 1, height: 40 }]}
+                          onPress={async () => {
+                            setCounterBusy(true);
+                            setCounterFeedback('');
+                            try {
+                              const prop = { id: row.property_id, listing_type: 'sale' };
+                              const vals = submissionValues(prop, counterAmount, counterNote);
+                              await submitPropertyRequest(prop, randomUUID(), vals);
+                              setCounterOfferRow(null);
+                              setCounterAmount('');
+                              setCounterNote('');
+                              await load();
+                            } catch (err) {
+                              setCounterFeedback(err.message || 'Unable to submit counter-offer.');
+                            } finally {
+                              setCounterBusy(false);
+                            }
+                          }}
+                        >
+                          {counterBusy ? (
+                            <ActivityIndicator color="#F6F5F0" />
+                          ) : (
+                            <Text style={s.primaryText}>Send counter-offer</Text>
+                          )}
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={counterBusy}
+                          style={[s.button, { height: 40, paddingHorizontal: 14 }]}
+                          onPress={() => {
+                            setCounterOfferRow(null);
+                            setCounterFeedback('');
+                          }}
+                        >
+                          <Text style={s.text}>Cancel</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[s.button, { marginTop: 6, height: 38, borderColor: '#B6331E' }]}
+                      onPress={() => {
+                        setCounterOfferRow(row);
+                        setCounterAmount(String(Math.round(Number(row.amount || 0) * 1.05) || ''));
+                        setCounterNote('Revised counter-offer');
+                        setCounterFeedback('');
+                      }}
+                    >
+                      <Text style={[s.text, { color: '#B6331E', fontWeight: '700' }]}>
+                        Make a counter-offer →
+                      </Text>
+                    </Pressable>
+                  )
+                )}
                 {row.status === 'accepted' && (
                   existingReview ? (
                     <Text style={[s.label, { color: '#2E6B3E', fontWeight: '700', marginTop: 4 }]}>

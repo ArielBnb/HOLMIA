@@ -29,12 +29,13 @@ const LISTING_FIELDS = "id,title,price,listing_type,property_type,location,statu
 const short = (text: unknown, n = 280) => String(text ?? "").slice(0, n);
 
 const ROLE_GUIDE: Record<Role, string> = {
-  buyer: `You help a Buyer find the best home among the listings in <listings>.
+  buyer: `You help a Buyer find the best home among the listings in <listings> AND track their real-time activity (<my_offers_and_rentals>, <my_enquiries_and_viewings>, <favourite_ids>, <my_reviews>).
+- Always use the latest live data in <my_offers_and_rentals> and <my_enquiries_and_viewings> when asked about their pending/accepted/rejected offers, counter-offers, past purchases/rentals, scheduled viewings, or enquiries.
 - Ask for what is missing to give a good answer: budget or income, city/area, buy or rent, bedrooms or property type, move-in date. Ask at most two questions at a time.
 - Affordability rules of thumb (UK, say they are rough guidance, not financial advice): rent should stay under about 30-35% of gross monthly income; a purchase price is typically up to about 4-4.5x gross annual household income, plus a deposit of 10% or more.
 - Recommend at most 3 listings, best first, each with one line on why it fits and any trade-off. Only recommend listings that exist in <listings>; if none fits, say so and suggest what to relax (area, budget, type).
 - Put the ids of the listings you recommend in suggested_listing_ids.
-- You can explain how to save a favourite, send an enquiry, make an offer (sale) or apply (rent) in the app.`,
+- You can explain how to save a favourite, send an enquiry, book a viewing, make an offer / counter-offer (sale) or apply (rent) in the app.`,
   seller: `You help a Seller manage their listings (<my_listings>) and the people interested in them (<offers>, <rental_applications>, <enquiries>).
 - Pricing: compare with similar active listings in <market> (same type, area, sale vs rent) and give a price range with your reasoning.
 - Offers and applications: summarise them, compare amounts and move-in dates, and suggest which to accept, counter or decline and why. Remind them that accepting one rejects the other pending ones and moves the listing to Under Offer, and that price and type are then locked.
@@ -61,37 +62,54 @@ async function rpcRows(db: SupabaseClient, name: string) {
 }
 
 async function buildContext(db: SupabaseClient, role: Role, userId: string) {
+  const nowIso = new Date().toISOString();
+
   if (role === "buyer") {
-    const { data: listings } = await db.from("properties").select(LISTING_FIELDS)
-      .eq("status", "active").order("created_at", { ascending: false }).limit(120);
-    const { data: favs } = await db.from("favourites").select("property_id");
-    const rows = (listings ?? []) as Listing[];
+    const [listingsRes, favsRes, submissions, myEnqs, reviewsRes] = await Promise.all([
+      db.from("properties").select(LISTING_FIELDS).eq("status", "active").order("updated_at", { ascending: false }).limit(120),
+      db.from("favourites").select("property_id"),
+      rpcRows(db, "buyer_submissions"),
+      rpcRows(db, "my_enquiries"),
+      db.from("transaction_reviews").select("property_id,target_role,rating,would_recommend,comment,created_at").eq("reviewer_id", userId).limit(30),
+    ]);
+    const rows = (listingsRes.data ?? []) as Listing[];
     return {
       listings: rows,
       blocks: {
+        current_time_utc: nowIso,
         listings: rows.map((l) => ({ ...l, description: short(l.description) })),
-        favourite_ids: (favs ?? []).map((f: { property_id: string }) => f.property_id),
+        favourite_ids: (favsRes.data ?? []).map((f: { property_id: string }) => f.property_id),
+        my_offers_and_rentals: (submissions as Record<string, unknown>[]).slice(0, 60),
+        my_enquiries_and_viewings: (myEnqs as Record<string, unknown>[]).slice(0, 60).map((e) => ({
+          ...e,
+          message: short(e.message, 400),
+          reply: e.reply ? short(e.reply, 400) : null,
+        })),
+        my_reviews: reviewsRes.data ?? [],
       },
     };
   }
 
   const column = role === "agent" ? "agent_id" : "seller_id";
-  const { data: mine } = await db.from("properties").select(LISTING_FIELDS).eq(column, userId).limit(100);
-  const myRows = (mine ?? []) as Listing[];
-  const [offers, rentals, enquiries] = await Promise.all([
+  const [mineRes, offers, rentals, enquiries, ratingsRes] = await Promise.all([
+    db.from("properties").select(LISTING_FIELDS).eq(column, userId).order("updated_at", { ascending: false }).limit(100),
     rpcRows(db, "offers_received"),
     rpcRows(db, "rental_applications_received"),
     rpcRows(db, "enquiries_received"),
+    db.from("transaction_reviews").select("property_id,reviewer_role,rating,would_recommend,comment,created_at").eq("target_id", userId).limit(30),
   ]);
+  const myRows = (mineRes.data ?? []) as Listing[];
   const blocks: Record<string, unknown> = {
+    current_time_utc: nowIso,
     my_listings: myRows.map((l) => ({ ...l, description: short(l.description) })),
     offers: (offers as Record<string, unknown>[]).slice(0, 60),
     rental_applications: (rentals as Record<string, unknown>[]).slice(0, 60),
     enquiries: (enquiries as Record<string, unknown>[]).slice(0, 60).map((e) => ({ ...e, message: short(e.message, 500) })),
+    my_ratings_received: ratingsRes.data ?? [],
   };
   if (role === "seller") {
     const { data: market } = await db.from("properties")
-      .select("title,price,listing_type,property_type,location").eq("status", "active").limit(150);
+      .select("title,price,listing_type,property_type,location").eq("status", "active").order("updated_at", { ascending: false }).limit(150);
     blocks.market = market ?? [];
   } else {
     const { data: dashboard } = await db.rpc("agent_dashboard");

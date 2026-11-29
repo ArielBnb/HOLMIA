@@ -165,7 +165,7 @@ export default function AgentPortfolioScreen({
         </View>
 
         {/* Figma 14 Search Input */}
-        <View style={styles.searchBox}>
+        <View style={[styles.searchBox, { marginBottom: 8 }]}>
           <TextInput
             style={styles.searchInput}
             placeholder="Search..."
@@ -180,7 +180,7 @@ export default function AgentPortfolioScreen({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
+          contentContainerStyle={[styles.filterRow, { marginTop: 2 }]}
         >
           {filterOptions.map((st) => {
             const active = filter === st;

@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabase, isSupabaseConfigured, watchAuthRefresh } from '../config/supabase';
 const AuthContext = createContext(null);
@@ -47,14 +46,13 @@ export function AuthProvider({ children }) {
       console.warn('Supabase signOut warning:', err);
     } finally {
       try {
+        // Clear only transient per-session caches; preserve per-user badge timestamps
+        // (@holmia_tab_seen_v1_*) and review history across phone sign-outs.
         await AsyncStorage.multiRemove([
           '@holmia_chat_conversations_v3',
           '@holmia_viewings_v1',
           '@holmia_status_history_v1',
         ]);
-        if (Platform.OS !== 'web') {
-          await AsyncStorage.clear();
-        }
       } catch (storageErr) {
         console.warn('AsyncStorage clear warning:', storageErr);
       }

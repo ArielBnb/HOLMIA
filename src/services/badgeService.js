@@ -6,6 +6,7 @@ import { getRentalApplicationsReceived } from './rentalService';
 import { getEnquiriesReceived, getMyEnquiries } from './enquiryService';
 import { getBuyerSubmissions } from './submissionService';
 import { getViewingsForRole, isViewingEnquiry } from './viewingService';
+import { getMyConversations } from './messageService';
 
 const keyFor = (userId) => `@holmia_tab_seen_v1_${userId || 'anon'}`;
 
@@ -105,10 +106,11 @@ export async function getTabBadges(profile) {
   }
 
   if (role === 'buyer') {
-    const [submissions, myEnqs, viewings] = await Promise.all([
+    const [submissions, myEnqs, viewings, convs] = await Promise.all([
       getBuyerSubmissions().catch(() => []),
       getMyEnquiries().catch(() => []),
       getViewingsForRole('buyer', userId).catch(() => []),
+      getMyConversations().catch(() => []),
     ]);
 
     const decidedSubs = (submissions ?? []).filter(
@@ -126,7 +128,8 @@ export async function getTabBadges(profile) {
     const repliedEnqs = (myEnqs ?? []).filter(
       (e) => !isViewingEnquiry(e) && e.reply && isNewer(e.replied_at || e.created_at, seen.enquiries)
     ).length;
-    if (repliedEnqs > 0) badges.Profile = repliedEnqs;
+    const unreadMessages = (convs ?? []).reduce((sum, c) => sum + (Number(c.unread) || 0), 0);
+    if (repliedEnqs + unreadMessages > 0) badges.Profile = repliedEnqs + unreadMessages;
     return badges;
   }
 
