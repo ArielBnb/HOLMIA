@@ -146,7 +146,7 @@ export default function BuyerEnquiriesScreen({ onBack }) {
               {e.reply ? (
                 <View style={styles.replyBox}>
                   <Text style={styles.replyLabel}>
-                    {e.replied_by_name || 'Reply'}{e.replied_by_role ? ` (${e.replied_by_role})` : ''} · {when(e.replied_at)}
+                    {e.replied_by_name || 'Reply'}{e.replied_by_role ? ` (${e.replied_by_role})` : ''}{e.replied_at ? ` · ${when(e.replied_at)}` : ''}
                   </Text>
                   <Text style={styles.replyText}>{e.reply}</Text>
                 </View>
