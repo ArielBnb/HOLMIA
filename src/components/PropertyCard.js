@@ -59,8 +59,11 @@ export function FavouriteButton({ onPress, saved = false, disabled = false }) {
       accessibilityLabel={saved ? "Remove from favourites" : "Add to favourites"}
       disabled={disabled}
       accessibilityState={{ disabled, selected: saved }}
-      onPress={onPress}
-      hitSlop={10}
+      onPress={(e) => {
+        e?.stopPropagation?.();
+        onPress?.();
+      }}
+      hitSlop={12}
     >
       <Text style={{ fontSize: 23, color: saved ? c.red : c.text }}>{saved ? "♥" : "♡"}</Text>
     </Pressable>
@@ -100,7 +103,7 @@ export default function PropertyCard({ property, onOpen, onFavourite, saved, fav
           </Text>
         </View>
       </Pressable>
-      <View style={{ position: "absolute", right: 12, top: 123 }}>
+      <View style={{ position: "absolute", right: 12, top: 123, zIndex: 10, elevation: 4 }}>
         <FavouriteButton saved={saved} disabled={favouriteDisabled} onPress={() => onFavourite(property.id)} />
       </View>
     </View>

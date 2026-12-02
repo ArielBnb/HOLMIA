@@ -118,6 +118,129 @@ async function buildContext(db: SupabaseClient, role: Role, userId: string) {
   return { listings: myRows, blocks };
 }
 
+function formatGBP(amount: unknown): string {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return "£0";
+  return `£${Math.round(n).toLocaleString("en-GB")}`;
+}
+
+function isFrenchText(text: string): boolean {
+  return /\b(bonjour|salut|quels?|quelles?|combien|maison|appartement|louer|acheter|offre|offres|visite|visites|budget|loyer|biens?|mes|mon|ma|pour|dans|avec|sans|prix|statut|vendu|loué)\b/i.test(text);
+}
+
+function formatListingCard(l: Listing) {
+  return {
+    id: l.id,
+    title: l.title,
+    price: l.price,
+    listing_type: l.listing_type,
+    property_type: l.property_type,
+    location: l.location,
+    status: l.status,
+    image_url: l.image_url ?? null,
+  };
+}
+
+function buildFactualFallback(
+  role: Role,
+  userName: string,
+  question: string,
+  context: { listings: Listing[]; blocks: Record<string, unknown> },
+) {
+  const fr = isFrenchText(question);
+  const q = question.toLowerCase();
+  const lines: string[] = [];
+  let suggested: Listing[] = [];
+
+  lines.push(
+    fr
+      ? `Mode factuel (API IA indisponible pour le moment) — données en direct pour ${userName} :`
+      : `Factual mode (AI API temporarily unavailable) — live data for ${userName}:`,
+  );
+
+  if (role === "buyer") {
+    const allListings = context.listings ?? [];
+    const wantRent = /\b(rent|rental|louer|location|studio|loyer|month|mois)\b/i.test(q);
+    const wantSale = /\b(buy|sale|purchase|acheter|achat|vente)\b/i.test(q);
+    const cities = ["london", "manchester", "oxford", "bristol", "birmingham", "cambridge"];
+    const matchedCity = cities.find((c) => q.includes(c));
+    const types = ["flat", "house", "studio", "loft"];
+    const matchedType = types.find((t) => q.includes(t));
+
+    let filtered = allListings.filter((l) => {
+      if (wantRent && !wantSale && l.listing_type !== "rent") return false;
+      if (wantSale && !wantRent && l.listing_type !== "sale") return false;
+      if (matchedCity && !l.location.toLowerCase().includes(matchedCity)) return false;
+      if (matchedType && l.property_type.toLowerCase() !== matchedType) return false;
+      return true;
+    });
+    if (!filtered.length) filtered = allListings;
+    suggested = filtered.slice(0, 3);
+
+    const subs = (context.blocks.my_offers_and_rentals as Array<Record<string, unknown>>) ?? [];
+    const enqs = (context.blocks.my_enquiries_and_viewings as Array<Record<string, unknown>>) ?? [];
+    const favs = (context.blocks.favourite_ids as string[]) ?? [];
+
+    lines.push(
+      fr
+        ? `• Catalogue actif : ${allListings.length} bien(s) disponible(s) (${allListings.filter((l) => l.listing_type === "sale").length} à vendre, ${allListings.filter((l) => l.listing_type === "rent").length} à louer).`
+        : `• Active catalogue: ${allListings.length} listing(s) available (${allListings.filter((l) => l.listing_type === "sale").length} for sale, ${allListings.filter((l) => l.listing_type === "rent").length} to rent).`,
+    );
+
+    if (suggested.length) {
+      lines.push(fr ? "• Sélection factuelle :" : "• Matching active listings:");
+      for (const l of suggested) {
+        const suffix = l.listing_type === "rent" ? "/mo" : "";
+        lines.push(`  - ${l.title} (${l.location}) — ${formatGBP(l.price)}${suffix} [${l.property_type}]`);
+      }
+    }
+
+    lines.push(
+      fr
+        ? `• Votre activité : ${favs.length} favori(s), ${subs.length} offre(s)/candidature(s) (${subs.filter((s) => s.status === "pending").length} en attente, ${subs.filter((s) => s.status === "accepted").length} acceptée(s)), ${enqs.length} demande(s)/visite(s).`
+        : `• Your activity: ${favs.length} favourite(s), ${subs.length} offer(s)/application(s) (${subs.filter((s) => s.status === "pending").length} pending, ${subs.filter((s) => s.status === "accepted").length} accepted), ${enqs.length} enquiry/viewing(s).`,
+    );
+  } else {
+    const myRows = context.listings ?? [];
+    const offers = (context.blocks.offers as Array<Record<string, unknown>>) ?? [];
+    const rentals = (context.blocks.rental_applications as Array<Record<string, unknown>>) ?? [];
+    const enquiries = (context.blocks.enquiries as Array<Record<string, unknown>>) ?? [];
+    const pendingOffers = offers.filter((o) => o.status === "pending");
+    const pendingRentals = rentals.filter((r) => r.status === "pending");
+    const unansweredEnqs = enquiries.filter((e) => !e.reply);
+    const drafts = myRows.filter((l) => l.status === "draft");
+    const active = myRows.filter((l) => l.status === "active");
+    const underOffer = myRows.filter((l) => l.status === "under_offer");
+    const closed = myRows.filter((l) => l.status === "sold" || l.status === "rented");
+
+    lines.push(
+      fr
+        ? `• Vos biens (${myRows.length}) : ${active.length} actif(s), ${drafts.length} brouillon(s), ${underOffer.length} sous offre, ${closed.length} vendu(s)/loué(s).`
+        : `• Your listings (${myRows.length}): ${active.length} active, ${drafts.length} draft, ${underOffer.length} under offer, ${closed.length} sold/rented.`,
+    );
+    lines.push(
+      fr
+        ? `• À traiter : ${pendingOffers.length} offre(s) d'achat en attente, ${pendingRentals.length} candidature(s) location en attente, ${unansweredEnqs.length} demande(s) sans réponse.`
+        : `• Action items: ${pendingOffers.length} pending sale offer(s), ${pendingRentals.length} pending rental application(s), ${unansweredEnqs.length} unanswered enquiry/enquiries.`,
+    );
+
+    suggested = myRows.slice(0, 3);
+    if (suggested.length) {
+      lines.push(fr ? "• Biens récents :" : "• Recent listings:");
+      for (const l of suggested) {
+        const suffix = l.listing_type === "rent" ? "/mo" : "";
+        lines.push(`  - ${l.title} (${l.location}) — ${formatGBP(l.price)}${suffix} [${l.status}]`);
+      }
+    }
+  }
+
+  return {
+    reply: lines.join("\n"),
+    listings: suggested.map(formatListingCard),
+    fallback: true,
+  };
+}
+
 function extractInteractionText(data: Record<string, unknown>): string {
   if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text;
   const steps = Array.isArray(data.steps) ? data.steps : Array.isArray(data.outputs) ? data.outputs : [];
@@ -162,13 +285,17 @@ Deno.serve(async (req) => {
   while (history.length && history[0].role !== "user") history.shift();
   if (!history.length || history[history.length - 1].role !== "user") return json({ error: "Write a message first." }, 400);
 
-  const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!apiKey) return json({ error: "The assistant is not configured yet (missing GEMINI_API_KEY secret)." }, 503);
-
   const context = await buildContext(db, role, auth.user.id);
+  const userName = profile?.full_name || profile?.username || "the user";
+  const lastUserMessage = history[history.length - 1].content;
+
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) {
+    return json(buildFactualFallback(role, userName, lastUserMessage, context));
+  }
+
   const dataText = Object.entries(context.blocks)
     .map(([tag, value]) => `<${tag}>\n${JSON.stringify(value)}\n</${tag}>`).join("\n");
-  const userName = profile?.full_name || profile?.username || "the user";
 
   const promptInput =
     history.length === 1
@@ -180,42 +307,42 @@ Deno.serve(async (req) => {
   const systemText = `${SYSTEM_BASE}\n\n${ROLE_GUIDE[role]}\n\nThe user is ${userName} (${role}).\n${dataText}\n\nRespond ONLY with valid JSON matching: {"reply":"your plain text answer","suggested_listing_ids":["optional-listing-id"]}`;
 
   try {
-    let lastStatus = 500;
-    let lastError = "Unknown Gemini error";
     let rawText = "";
 
     for (const model of MODELS) {
-      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          model,
-          store: false,
-          system_instruction: systemText,
-          input: promptInput,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+      try {
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            model,
+            store: false,
+            system_instruction: systemText,
+            input: promptInput,
+          }),
+          signal: controller.signal,
+        });
 
-      const payload = await res.json().catch(() => ({}));
-      if (res.ok) {
-        rawText = extractInteractionText(payload as Record<string, unknown>);
-        break;
+        const payload = await res.json().catch(() => ({}));
+        if (res.ok) {
+          rawText = extractInteractionText(payload as Record<string, unknown>);
+          if (rawText) break;
+        }
+        if (res.status === 401 || res.status === 403 || res.status === 429) break;
+      } catch {
+        // timeout or transient fetch error -> try next model or factual fallback
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      lastStatus = res.status;
-      lastError =
-        (payload as { error?: { message?: string } })?.error?.message ||
-        JSON.stringify(payload).slice(0, 200);
-      if (res.status === 401 || res.status === 403 || res.status === 429) break;
     }
 
     if (!rawText) {
-      if (lastStatus === 429) return json({ error: "The assistant is busy. Try again in a moment." }, 429);
-      if (lastStatus === 401 || lastStatus === 403) return json({ error: "The assistant key is invalid (check the GEMINI_API_KEY secret)." }, 503);
-      return json({ error: `Gemini error (${lastStatus}): ${lastError}` }, 502);
+      return json(buildFactualFallback(role, userName, lastUserMessage, context));
     }
 
     const cleaned = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/, "").trim();
@@ -226,11 +353,14 @@ Deno.serve(async (req) => {
       parsed = { reply: rawText, suggested_listing_ids: [] };
     }
     const byId = new Map(context.listings.map((l) => [l.id, l]));
-    const listings = (parsed.suggested_listing_ids ?? []).map((id) => byId.get(id)).filter(Boolean).slice(0, 3)
-      .map((l) => ({ id: l!.id, title: l!.title, price: l!.price, listing_type: l!.listing_type, property_type: l!.property_type, location: l!.location, status: l!.status, image_url: l!.image_url ?? null }));
+    const matchedListings = (parsed.suggested_listing_ids ?? [])
+      .map((id) => byId.get(id))
+      .filter((l): l is Listing => Boolean(l))
+      .slice(0, 3);
+    const listings = matchedListings.map(formatListingCard);
     return json({ reply: parsed.reply || "I could not produce an answer. Please rephrase.", listings });
   } catch (error) {
     console.error("holmia-assistant Gemini error:", error);
-    return json({ error: `Assistant error: ${error instanceof Error ? error.message : String(error)}` }, 500);
+    return json(buildFactualFallback(role, userName, lastUserMessage, context));
   }
 });

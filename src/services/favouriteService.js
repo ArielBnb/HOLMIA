@@ -16,18 +16,21 @@ export async function getFavourites() {
 export async function setFavourite(propertyId, saved) {
   const client = getSupabase();
   const table = client.from('favourites');
+  let buyerId = null;
+  try {
+    const { data } = await client.auth.getUser();
+    buyerId = data?.user?.id || null;
+  } catch {
+    // RLS still enforces buyer_id = auth.uid()
+  }
   if (saved) {
-    const { error } = await table.upsert({ property_id: propertyId }, { onConflict: 'buyer_id,property_id', ignoreDuplicates: true });
+    const row = buyerId ? { buyer_id: buyerId, property_id: propertyId } : { property_id: propertyId };
+    const { error } = await table.upsert(row, { onConflict: 'buyer_id,property_id', ignoreDuplicates: true });
     if (error) throw error;
     return;
   }
   let del = table.delete().eq('property_id', propertyId);
-  try {
-    const { data } = await client.auth.getUser();
-    if (data?.user?.id) del = del.eq('buyer_id', data.user.id);
-  } catch {
-    // RLS still enforces buyer_id = auth.uid()
-  }
+  if (buyerId) del = del.eq('buyer_id', buyerId);
   const { error } = await del;
   if (error) throw error;
 }
