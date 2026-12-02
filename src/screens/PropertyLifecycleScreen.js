@@ -17,6 +17,7 @@ import { formatMoveIn } from '../services/rentalRules';
 import { changePropertyStatus, getManagedProperties, getPropertyHistory } from '../services/transitionService';
 import { getPropertyCounterpartMap } from '../services/propertyService';
 import { getMySubmittedReviews } from '../services/reviewService';
+import { sendTransactionCompletionEmails } from '../services/emailService';
 import TransactionReviewModal from '../components/TransactionReviewModal';
 import {
   availableActions,
@@ -132,7 +133,18 @@ export default function PropertyLifecycleScreen({
     try {
       const result = await changePropertyStatus(selectedProp.id, effectiveTarget, note);
       const released = result?.released_deals ? ' The accepted deal was released.' : '';
-      setMessage({ kind: 'success', text: `Status changed: ${statusName(selectedProp.status)} → ${statusName(effectiveTarget)}.${released}` });
+      let emailNote = '';
+      if (isFinalStatus(effectiveTarget)) {
+        const emailResult = await sendTransactionCompletionEmails({
+          propertyId: selectedProp.id,
+          finalStatus: effectiveTarget,
+        });
+        if (emailResult?.note) emailNote = ` ${emailResult.note}`;
+      }
+      setMessage({
+        kind: 'success',
+        text: `Status changed: ${statusName(selectedProp.status)} → ${statusName(effectiveTarget)}.${released}${emailNote}`,
+      });
       setNote('');
       setTargetStatus('');
       if (isFinalStatus(effectiveTarget)) {
