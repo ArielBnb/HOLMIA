@@ -353,8 +353,11 @@ Deno.serve(async (req) => {
       parsed = { reply: rawText, suggested_listing_ids: [] };
     }
     const byId = new Map(context.listings.map((l) => [l.id, l]));
-    const listings = (parsed.suggested_listing_ids ?? []).map((id) => byId.get(id)).filter(Boolean).slice(0, 3)
-      .map((l) => formatListingCard(l!));
+    const matchedListings = (parsed.suggested_listing_ids ?? [])
+      .map((id) => byId.get(id))
+      .filter((l): l is Listing => Boolean(l))
+      .slice(0, 3);
+    const listings = matchedListings.map(formatListingCard);
     return json({ reply: parsed.reply || "I could not produce an answer. Please rephrase.", listings });
   } catch (error) {
     console.error("holmia-assistant Gemini error:", error);
