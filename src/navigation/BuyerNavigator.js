@@ -43,7 +43,7 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
   }, [loadFavourites]);
 
   async function toggle(id) {
-    if (!rows || pending.current.size) return;
+    if (pending.current.has(id)) return;
     pending.current.add(id);
     setBusy(new Set(pending.current));
     try {
@@ -99,7 +99,7 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
       <View style={[s.page, (page || tab !== 'Browse') && { display: 'none' }]}>
         <BrowseScreen filters={filters} search={search} onSearch={setSearch} quickType={quickType}
           onQuickType={setQuickType} onFilters={() => setPage('filters')} onOpen={open}
-          onFavourite={toggle} favouriteIds={ids} favouriteBusy={busy} favouritesReady={!!rows && !busy.size}
+          onFavourite={toggle} favouriteIds={ids} favouriteBusy={busy} favouritesReady={!busy.size}
           isActive={!page && tab === 'Browse'} />
       </View>
       {!page && tab === 'Favourites' && (
@@ -117,7 +117,7 @@ export default function BuyerNavigator({ tab, onTab, tabBadges = {}, openRequest
       {page === 'details' && (
         <PropertyDetailsScreen propertyId={propertyId} onBack={() => setPage(null)}
           onAction={setSubmission} onEnquiry={setEnquiry} onViewing={setViewing} onFavourite={toggle}
-          saved={ids.has(propertyId)} favouriteDisabled={!rows || !!busy.size} />
+          saved={ids.has(propertyId)} favouriteDisabled={busy.has(propertyId)} />
       )}
       {submission && (
         <PropertySubmissionScreen property={submission} onBack={() => setSubmission(null)}
